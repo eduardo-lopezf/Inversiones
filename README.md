@@ -83,6 +83,8 @@ Claude solo puede consultar, y cada consulta queda en **Actividad reciente**. Lo
 
 Usa instalaciones desechables y separadas; nunca toca la de uso diario.
 
+GitHub Actions las ejecuta en cada pull request y en cada push a `main`, salvo la de respaldos: necesita el Keychain de macOS. Si cambias los respaldos, ejecútalas en tu Mac.
+
 ## Documentos
 
 - [Especificación](specs/001-portafolio-etf-banamex/spec.md), [plan](specs/001-portafolio-etf-banamex/plan.md) y [modelo de datos](specs/001-portafolio-etf-banamex/data-model.md)

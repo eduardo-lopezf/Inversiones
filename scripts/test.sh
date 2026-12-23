@@ -1,6 +1,7 @@
 #!/bin/bash
 # Todas las pruebas, en paralelo, contra una base desechable en memoria. No toca los datos de uso diario.
 # KEEP_DB=1 conserva la base al terminar; SKIP_E2E=1 omite los recorridos en el navegador y los respaldos.
+# SKIP_BACKUP=1 omite solo los respaldos, que necesitan el Keychain de macOS.
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 cd "$ROOT"
@@ -73,8 +74,10 @@ dc exec -T database psql -q -U postgres -v ON_ERROR_STOP=1 \
 finish
 backup_pid=
 if [ -z "${SKIP_E2E:-}" ] && [ "$failed" = 0 ]; then
-  ( backup_tests ) >"$LOGS/respaldo" 2>&1 &
-  backup_pid=$!
+  if [ -z "${SKIP_BACKUP:-}" ]; then
+    ( backup_tests ) >"$LOGS/respaldo" 2>&1 &
+    backup_pid=$!
+  fi
   run datos-de-volumen users
 fi
 # Cada suite crea sus propios espacios de trabajo, así que pueden compartir la base
