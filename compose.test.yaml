@@ -1,0 +1,11 @@
+# Solo para scripts/test.sh: base desechable en memoria, accesible desde las pruebas
+services:
+  database:
+    tmpfs: [/var/lib/postgresql]
+    volumes: !override
+      - ./scripts/db-init.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    ports: ["127.0.0.1::5432"]
+    networks: [data, outbound]
+    restart: "no"
+  app:
+    restart: "no"

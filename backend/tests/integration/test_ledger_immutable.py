@@ -1,0 +1,44 @@
+import uuid
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+
+from app.core.database import workspace_tx
+from tests.ledger_api import create_account, create_listing, record
+
+CHANGES = [
+    "UPDATE transaction SET note = 'x'", "DELETE FROM transaction",
+    "UPDATE transaction_leg SET amount = 1", "DELETE FROM transaction_leg",
+]
+
+
+@pytest.mark.parametrize("sql", CHANGES)
+def test_the_app_role_cannot_change_movements(ws, sql):
+    with pytest.raises(DBAPIError, match="permission denied"), workspace_tx(ws.id) as db:
+        db.execute(text(sql))
+
+
+@pytest.mark.parametrize("sql", [*CHANGES, "TRUNCATE transaction CASCADE"])
+def test_not_even_the_owner_can_change_movements(ws, superuser, sql):
+    record(ws, create_account(ws), "DEPOSIT", currency="MXN", amount="10")
+    with pytest.raises(DBAPIError, match="solo admite inserción"), superuser.begin() as connection:
+        connection.execute(text(sql))
+
+
+def test_the_database_rejects_references_to_another_workspace(ws, other):
+    mine, theirs, listing = create_account(ws), create_account(other), create_listing(other)
+    insert = text(
+        "INSERT INTO transaction (id, workspace_id, account_id, type, trade_date, settlement_date, source, recorded_by)"
+        " VALUES (:id, :ws, :account, 'DEPOSIT', '2026-01-05', '2026-01-05', 'manual', :user)"
+    )
+    with pytest.raises(DBAPIError, match="foreign key"), workspace_tx(ws.id) as db:
+        db.execute(insert, {"id": uuid.uuid4(), "ws": ws.id, "account": theirs, "user": ws.user_id})
+    with pytest.raises(DBAPIError, match="row-level security"), workspace_tx(ws.id) as db:
+        movement = uuid.uuid4()
+        db.execute(insert, {"id": movement, "ws": ws.id, "account": mine, "user": ws.user_id})
+        db.execute(
+            text("INSERT INTO transaction_leg (id, workspace_id, transaction_id, position, kind, category, listing_id,"
+                 " quantity) VALUES (:id, :ws, :t, 0, 'SECURITY', 'principal', :listing, 1)"),
+            {"id": uuid.uuid4(), "ws": ws.id, "t": movement, "listing": listing},
+        )

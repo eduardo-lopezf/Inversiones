@@ -1,0 +1,36 @@
+# Datos reales, secretos y respaldos: nunca en el repositorio
+.env*
+!.env.example
+secrets/
+backups/
+evidence-data/
+private/
+*.age
+*.dump
+*.key
+*.pem
+.claude/settings.local.json
+.claude/launch.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+frontend/test-results/
+frontend/playwright-report/
+*.tsbuildinfo
+
+# Sistema
+.DS_Store
+*.log
+*.tmp
+.idea/
+.vscode/

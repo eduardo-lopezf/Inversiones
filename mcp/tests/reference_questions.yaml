@@ -1,0 +1,62 @@
+# Diez preguntas con su herramienta y la cifra esperada, sobre el caso de referencia de quickstart.md.
+# `value` es la ruta dentro de data; `dashboard` es la misma cifra en la consulta que usa la pantalla.
+- question: ¿Cuánto vale mi portafolio?
+  tool: get_portfolio
+  arguments: {as_of: "2026-01-09"}
+  value: total_mxn
+  expected: "11095.1"
+  dashboard: {path: /portfolio, params: {as_of: "2026-01-09"}, value: total_mxn}
+- question: ¿Cuánto tengo en ETF del SIC?
+  tool: get_portfolio
+  arguments: {as_of: "2026-01-09", market: SIC}
+  value: total_mxn
+  expected: "1440"
+  dashboard: {path: /portfolio, params: {as_of: "2026-01-09", market: SIC}, value: total_mxn}
+- question: ¿Cuántos títulos de REF tengo en el SIC?
+  tool: get_portfolio
+  arguments: {as_of: "2026-01-09", market: SIC}
+  value: positions.0.quantity
+  expected: "24"
+  dashboard: {path: /portfolio, params: {as_of: "2026-01-09", market: SIC}, value: positions.0.quantity}
+- question: ¿Cuánto he ganado sin vender en REF del SIC?
+  tool: get_portfolio
+  arguments: {as_of: "2026-01-09", market: SIC}
+  value: unrealized_gain_mxn
+  expected: "158.608"
+  dashboard: {path: /portfolio, params: {as_of: "2026-01-09", market: SIC}, value: unrealized_gain_mxn}
+- question: ¿Cuánto me afectó el dólar en mi ETF de EE. UU.?
+  tool: get_portfolio
+  arguments: {as_of: "2026-01-09", market: US}
+  value: positions.0.fx_effect_mxn
+  expected: "-100"
+  dashboard: {path: /portfolio, params: {as_of: "2026-01-09", market: US}, value: positions.0.fx_effect_mxn}
+- question: ¿Cuánto gané con lo que vendí en el SIC?
+  tool: get_portfolio
+  arguments: {as_of: "2026-01-09", market: SIC}
+  value: positions.0.realized_gain_mxn
+  expected: "68.492"
+  dashboard: {path: /portfolio, params: {as_of: "2026-01-09", market: SIC}, value: positions.0.realized_gain_mxn}
+- question: ¿Cuánto efectivo en pesos tengo?
+  tool: get_portfolio
+  arguments: {as_of: "2026-01-09"}
+  value: cash.0.total
+  expected: "5805.1"
+  dashboard: {path: /portfolio, params: {as_of: "2026-01-09"}, value: cash.0.total}
+- question: ¿Cuánto recibí de dividendos netos en enero?
+  tool: get_income
+  arguments: {date_from: "2026-01-01", date_to: "2026-01-31"}
+  value: totals.0.net
+  expected: "18"
+  dashboard: {path: /income, params: {from: "2026-01-01", to: "2026-01-31"}, value: totals.0.net}
+- question: ¿A qué tipo de cambio compré el ETF de EE. UU.?
+  tool: list_transactions
+  arguments: {type: BUY, market: US}
+  value: items.0.fx_to_base
+  expected: "18"
+  dashboard: {path: /transactions, params: {type: BUY, market: US}, value: items.0.fx_to_base}
+- question: ¿Mi cuenta cuadra con Bancanet?
+  tool: get_reconciliation_status
+  arguments: {}
+  value: 0.status
+  expected: balanced
+  dashboard: {path: /accounts, params: {}, value: 0.reconciliation_status}

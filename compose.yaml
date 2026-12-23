@@ -1,0 +1,97 @@
+name: inversiones
+
+x-app: &app
+  build: .
+  image: inversiones-app
+  # Sin read_only: Compose copia los secretos dentro del contenedor al crearlo. El código es de root y
+  # el proceso corre como un usuario sin privilegios, así que tampoco puede modificarlo
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_superuser
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [db_superuser, db_app, db_migrator, db_backup]
+    volumes:
+      - database:/var/lib/postgresql
+      - ./scripts/db-init.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    networks: [data]
+    healthcheck:
+      # Por TCP: durante la inicialización el servidor temporal solo escucha en el socket
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "inversiones"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    environment: { DB_HOST: database }
+    secrets: [db_migrator]
+    networks: [data]
+    depends_on:
+      database: { condition: service_healthy }
+
+  app:
+    <<: *app
+    environment:
+      DB_HOST: database
+      APP_PORT: "${APP_PORT:-8420}"
+    secrets: [db_app, banxico_token]
+    volumes: ["evidence:/srv/evidence"]
+    networks: [data, outbound]
+    ports: ["127.0.0.1:${APP_PORT:-8420}:8000"]
+    depends_on:
+      database: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Solo corren cuando los pide un script de respaldo
+  backup:
+    <<: *app
+    profiles: [tools]
+    command: ["python", "-m", "app.backup", "create"]
+    environment: { DB_HOST: database }
+    secrets: [db_backup, backup_key]
+    volumes: ["evidence:/srv/evidence:ro"]
+    networks: [data]
+    depends_on:
+      database: { condition: service_healthy }
+
+  restore:
+    <<: *app
+    profiles: [tools]
+    command: ["python", "-m", "app.backup", "restore"]
+    environment: { DB_HOST: database }
+    secrets: [db_superuser, backup_key]
+    volumes: ["evidence:/srv/evidence"]
+    networks: [data]
+    depends_on:
+      database: { condition: service_healthy }
+
+networks:
+  data: { internal: true }
+  outbound: {}
+
+volumes:
+  database:
+  evidence:
+
+# up.sh los lee del Keychain. No quedan en el proyecto; Docker guarda una copia dentro de cada contenedor
+secrets:
+  db_superuser: { environment: INV_DB_SUPERUSER }
+  db_app: { environment: INV_DB_APP }
+  db_migrator: { environment: INV_DB_MIGRATOR }
+  db_backup: { environment: INV_DB_BACKUP }
+  banxico_token: { environment: INV_BANXICO_TOKEN }
+  backup_key: { environment: INV_BACKUP_KEY }

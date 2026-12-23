@@ -1,0 +1,673 @@
+openapi: 3.1.0
+info:
+  title: Plataforma de Inversiones API
+  version: 1.0.0
+  description: >
+    Importes, cantidades, precios y tasas viajan como cadenas decimales. El espacio de trabajo se
+    obtiene de la sesión o token y nunca se acepta como parámetro. Los tokens solo pueden usar las
+    operaciones que declaran apiToken; cualquier otra responde 403 y queda auditada.
+servers:
+  - url: http://127.0.0.1:8420/api/v1
+security:
+  - session: []
+paths:
+  /session:
+    post:
+      summary: Iniciar sesión
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, format: password}
+      responses:
+        '204': {description: Sesión creada en cookie HttpOnly}
+        '401': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+    delete:
+      summary: Cerrar sesión
+      responses:
+        '204': {description: Sesión revocada}
+  /api-tokens:
+    get:
+      summary: Listar tokens sin su valor
+      responses:
+        '200':
+          description: Tokens
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/ApiToken'}}
+    post:
+      summary: Crear un token de solo lectura
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, expires_at]
+              properties:
+                name: {type: string, maxLength: 80}
+                expires_at: {type: string, format: date-time}
+      responses:
+        '201':
+          description: Token creado; su valor se muestra una sola vez
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/ApiToken'}
+                  - {type: object, required: [token], properties: {token: {type: string}}}
+  /api-tokens/{id}:
+    delete:
+      summary: Revocar un token
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '204': {description: Revocado}
+  /accounts:
+    get:
+      summary: Listar cuentas con identificador enmascarado
+      security: [{session: []}, {apiToken: []}]
+      responses:
+        '200':
+          description: Cuentas
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Account'}}
+    post:
+      summary: Crear cuenta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountInput'}
+      responses:
+        '201': {description: Cuenta creada}
+        '422': {$ref: '#/components/responses/Problem'}
+  /instruments:
+    get:
+      summary: Buscar instrumentos y sus listados
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+      responses:
+        '200': {description: Instrumentos con listados}
+    post:
+      summary: Crear un ETF privado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string}
+                isin: {type: string, pattern: '^[A-Z]{2}[A-Z0-9]{9}[0-9]$'}
+      responses:
+        '201': {description: Instrumento creado}
+  /instruments/{id}/listings:
+    post:
+      summary: Agregar un listado
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [market, ticker, currency]
+              properties:
+                market: {type: string, enum: [SIC, BMV, US]}
+                ticker: {type: string}
+                currency: {$ref: '#/components/schemas/Currency'}
+      responses:
+        '201': {description: Listado creado}
+        '409': {$ref: '#/components/responses/Problem'}
+  /transaction-drafts:
+    post:
+      summary: Crear borrador y calcular su efecto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TransactionInput'}
+      responses:
+        '201':
+          description: Vista previa
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Draft'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /transaction-drafts/{id}/confirm:
+    post:
+      summary: Validar de nuevo y registrar; repetir la llamada devuelve el mismo movimiento
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                accept_duplicates: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Movimiento registrado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transaction'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /transaction-drafts/{id}:
+    delete:
+      summary: Descartar borrador
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '204': {description: Descartado}
+  /transactions:
+    get:
+      summary: Listar movimientos
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {name: account_id, in: query, schema: {type: string, format: uuid}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+        - {name: instrument_id, in: query, schema: {type: string, format: uuid}}
+        - {name: listing_id, in: query, schema: {type: string, format: uuid}}
+        - {name: market, in: query, schema: {type: string, enum: [SIC, BMV, US]}}
+        - {name: type, in: query, schema: {$ref: '#/components/schemas/TransactionType'}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: Página de movimientos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Transaction'}}
+                  next_cursor: {type: [string, 'null']}
+  /transactions/export:
+    get:
+      summary: Exportar a CSV con los mismos filtros; neutraliza celdas con fórmulas
+      parameters:
+        - {name: account_id, in: query, schema: {type: string, format: uuid}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+        - {name: instrument_id, in: query, schema: {type: string, format: uuid}}
+        - {name: listing_id, in: query, schema: {type: string, format: uuid}}
+        - {name: market, in: query, schema: {type: string, enum: [SIC, BMV, US]}}
+        - {name: type, in: query, schema: {$ref: '#/components/schemas/TransactionType'}}
+      responses:
+        '200':
+          description: Archivo
+          content:
+            text/csv: {schema: {type: string}}
+  /transactions/{id}/corrections:
+    post:
+      summary: Crear borrador que revierte y, de forma opcional, sustituye el movimiento
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 3}
+                replacement: {$ref: '#/components/schemas/TransactionInput'}
+      responses:
+        '201':
+          description: Vista previa
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Draft'}
+        '409': {$ref: '#/components/responses/Problem'}
+  /portfolio:
+    get:
+      summary: Portafolio valuado
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {name: as_of, in: query, schema: {type: string, format: date}}
+        - {name: account_id, in: query, schema: {type: string, format: uuid}}
+        - {name: market, in: query, schema: {type: string, enum: [SIC, BMV, US]}}
+      responses:
+        '200':
+          description: Portafolio
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Portfolio'}
+  /income:
+    get:
+      summary: Dividendos y retenciones por periodo
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Importes brutos, retenciones y netos por ETF y moneda
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Income'}
+  /reconciliations:
+    get:
+      summary: Listar conciliaciones y estado por cuenta
+      security: [{session: []}, {apiToken: []}]
+      responses:
+        '200':
+          description: Conciliaciones
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Reconciliation'}}
+    post:
+      summary: Comparar saldos observados en Bancanet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReconciliationInput'}
+      responses:
+        '201':
+          description: Resultado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reconciliation'}
+  /reconciliations/{id}/recalculate:
+    post:
+      summary: Recalcular contra el libro actual
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Resultado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reconciliation'}
+  /prices:
+    get:
+      summary: Precio vigente de cada listado
+      responses:
+        '200':
+          description: Precios
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/ListingQuote'}}
+    post:
+      summary: Registrar precio manual
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [listing_id, price_date, value, source]
+              properties:
+                listing_id: {type: string, format: uuid}
+                price_date: {type: string, format: date}
+                value: {$ref: '#/components/schemas/Decimal'}
+                source: {type: string}
+      responses:
+        '201':
+          description: Precio registrado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ListingQuote'}
+  /fx-rates:
+    get:
+      summary: Tipo de cambio vigente, MXN por 1 USD, o nulo
+      responses:
+        '200':
+          description: Tipo de cambio
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Quote'}
+    post:
+      summary: Registrar tipo de cambio manual, MXN por 1 USD
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rate_date, rate, source]
+              properties:
+                rate_date: {type: string, format: date}
+                rate: {$ref: '#/components/schemas/Decimal'}
+                source: {type: string}
+      responses:
+        '201':
+          description: Tipo de cambio registrado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Quote'}
+  /fx-rates/refresh:
+    post:
+      summary: Obtener el FIX de Banxico
+      responses:
+        '200':
+          description: Tipos de cambio agregados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [added, latest]
+                properties:
+                  added: {type: integer}
+                  latest: {$ref: '#/components/schemas/Quote'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '502': {$ref: '#/components/responses/Problem'}
+  /evidence:
+    post:
+      summary: Adjuntar PNG, JPEG o PDF de hasta 10 MB
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '201':
+          description: Evidencia guardada
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Evidence'}
+        '413': {$ref: '#/components/responses/Problem'}
+        '415': {$ref: '#/components/responses/Problem'}
+  /evidence/{id}:
+    get:
+      summary: Descargar evidencia; no disponible para tokens
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {description: Archivo como adjunto}
+  /audit-events:
+    get:
+      summary: Consultar auditoría; no disponible para tokens
+      responses:
+        '200': {description: Eventos}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: session}
+    apiToken: {type: http, scheme: bearer}
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Problem:
+      description: Error explicado, sin datos sensibles
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [title, status, code]
+            properties:
+              title: {type: string}
+              status: {type: integer}
+              code:
+                type: string
+                examples: [insufficient_position, possible_duplicate, draft_expired, read_only_token]
+              detail: {type: string}
+              fields: {type: object, additionalProperties: {type: string}}
+  schemas:
+    Decimal: {type: string, pattern: '^-?[0-9]{1,18}(\.[0-9]{1,10})?$'}
+    NullableDecimal: {type: [string, 'null'], description: Nulo significa dato ausente, nunca cero}
+    Currency: {type: string, enum: [MXN, USD]}
+    TransactionType:
+      type: string
+      enum: [OPENING, BUY, SELL, DIVIDEND, FEE, TAX, DEPOSIT, WITHDRAWAL, FX_CONVERSION, SPLIT, REVERSAL]
+    AccountInput:
+      type: object
+      required: [institution_code, alias]
+      additionalProperties: false
+      properties:
+        institution_code: {type: string, examples: [BANAMEX]}
+        alias: {type: string, maxLength: 60}
+        last4: {type: string, pattern: '^[0-9]{4}$'}
+    Account:
+      type: object
+      required: [id, institution_code, alias, masked_number, reconciliation_status]
+      properties:
+        id: {type: string, format: uuid}
+        institution_code: {type: string}
+        alias: {type: string}
+        masked_number: {type: [string, 'null'], examples: ['••••1234']}
+        reconciliation_status: {type: string, enum: [never, balanced, differences, needs_review]}
+    TransactionInput:
+      type: object
+      required: [account_id, type, trade_date]
+      additionalProperties: false
+      description: Los campos obligatorios por tipo están en data-model.md
+      properties:
+        account_id: {type: string, format: uuid}
+        type:
+          type: string
+          enum: [OPENING, BUY, SELL, DIVIDEND, FEE, TAX, DEPOSIT, WITHDRAWAL, FX_CONVERSION, SPLIT]
+        trade_date: {type: string, format: date}
+        settlement_date: {type: string, format: date}
+        listing_id: {type: string, format: uuid}
+        quantity: {$ref: '#/components/schemas/Decimal'}
+        unit_price: {$ref: '#/components/schemas/Decimal'}
+        currency: {$ref: '#/components/schemas/Currency'}
+        amount: {$ref: '#/components/schemas/Decimal'}
+        fee: {$ref: '#/components/schemas/Decimal'}
+        vat: {$ref: '#/components/schemas/Decimal'}
+        withholding: {$ref: '#/components/schemas/Decimal'}
+        opening_cost: {$ref: '#/components/schemas/NullableDecimal'}
+        fx_to_base: {$ref: '#/components/schemas/Decimal'}
+        fx_date: {type: string, format: date}
+        fx_source: {type: string, maxLength: 80}
+        to_currency: {$ref: '#/components/schemas/Currency'}
+        to_amount: {$ref: '#/components/schemas/Decimal'}
+        split_from: {$ref: '#/components/schemas/Decimal'}
+        split_to: {$ref: '#/components/schemas/Decimal'}
+        evidence_ids: {type: array, maxItems: 10, uniqueItems: true, items: {type: string, format: uuid}}
+        note: {type: string, maxLength: 500}
+    Draft:
+      type: object
+      required: [id, status, expires_at, effect, warnings, possible_duplicates]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [pending, confirmed, discarded, expired]}
+        expires_at: {type: string, format: date-time}
+        effect:
+          type: object
+          description: Títulos, costo y efectivo antes y después
+        warnings: {type: array, items: {type: string}}
+        possible_duplicates: {type: array, items: {type: string, format: uuid}}
+    Transaction:
+      type: object
+      required: [id, account_id, type, trade_date, legs, recorded_at]
+      properties:
+        id: {type: string, format: uuid}
+        account_id: {type: string, format: uuid}
+        type: {$ref: '#/components/schemas/TransactionType'}
+        trade_date: {type: string, format: date}
+        settlement_date: {type: string, format: date}
+        legs: {type: array, items: {type: object}}
+        reverses_id: {type: [string, 'null'], format: uuid}
+        reversed_by_id: {type: [string, 'null'], format: uuid}
+        replaces_id: {type: [string, 'null'], format: uuid}
+        evidence_ids: {type: array, items: {type: string, format: uuid}}
+        recorded_at: {type: string, format: date-time}
+    Position:
+      type: object
+      required: [account_id, instrument_id, listing_id, market, ticker, currency, quantity, cost, value, value_mxn]
+      properties:
+        account_id: {type: string, format: uuid}
+        instrument_id: {type: string, format: uuid}
+        listing_id: {type: string, format: uuid}
+        market: {type: string, enum: [SIC, BMV, US]}
+        ticker: {type: string}
+        currency: {$ref: '#/components/schemas/Currency'}
+        quantity: {$ref: '#/components/schemas/Decimal'}
+        cost: {$ref: '#/components/schemas/NullableDecimal'}
+        value: {$ref: '#/components/schemas/NullableDecimal'}
+        value_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+        cost_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+        realized_gain: {$ref: '#/components/schemas/NullableDecimal'}
+        realized_gain_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+        realized_asset_effect_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+        realized_fx_effect_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+        unrealized_gain: {$ref: '#/components/schemas/NullableDecimal'}
+        unrealized_gain_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+        unrealized_return_pct: {$ref: '#/components/schemas/NullableDecimal'}
+        asset_effect_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+        fx_effect_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+        price: {$ref: '#/components/schemas/Quote'}
+        fx: {$ref: '#/components/schemas/Quote'}
+    Quote:
+      type: [object, 'null']
+      required: [value, date, source, stale]
+      properties:
+        value: {$ref: '#/components/schemas/Decimal'}
+        date: {type: string, format: date}
+        source: {type: string}
+        stale: {type: boolean}
+    ApiToken:
+      type: object
+      required: [id, name, scope, created_at, expires_at, revoked_at, last_used_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        scope: {const: read}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        revoked_at: {type: [string, 'null'], format: date-time}
+        last_used_at: {type: [string, 'null'], format: date-time}
+    ListingQuote:
+      type: object
+      required: [listing_id, value, date, source, stale]
+      properties:
+        listing_id: {type: string, format: uuid}
+        value: {$ref: '#/components/schemas/Decimal'}
+        date: {type: string, format: date}
+        source: {type: string}
+        stale: {type: boolean}
+    IncomeTotal:
+      type: object
+      required: [currency, gross, withholding, net]
+      properties:
+        currency: {$ref: '#/components/schemas/Currency'}
+        gross: {$ref: '#/components/schemas/Decimal'}
+        withholding: {$ref: '#/components/schemas/Decimal'}
+        net: {$ref: '#/components/schemas/Decimal'}
+    Income:
+      type: object
+      required: [from, to, items, totals]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        items:
+          type: array
+          items:
+            allOf:
+              - {$ref: '#/components/schemas/IncomeTotal'}
+              - type: object
+                required: [instrument_id, listing_id, name, market, ticker]
+        totals: {type: array, items: {$ref: '#/components/schemas/IncomeTotal'}}
+    Portfolio:
+      type: object
+      required: [as_of, base_currency, complete, missing, total_mxn, includes_cash, positions, cash, exposure, reconciliation]
+      properties:
+        as_of: {type: string, format: date}
+        base_currency: {$ref: '#/components/schemas/Currency'}
+        complete: {type: boolean}
+        missing: {type: array, items: {type: string}, description: Precios o tipos de cambio faltantes}
+        total_mxn: {$ref: '#/components/schemas/Decimal'}
+        includes_cash:
+          type: boolean
+          description: Falso al filtrar por mercado; en ese caso cash es una lista vacía
+        cost_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+        unrealized_gain_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+        unrealized_return_pct: {$ref: '#/components/schemas/NullableDecimal'}
+        fx: {$ref: '#/components/schemas/Quote'}
+        positions: {type: array, items: {$ref: '#/components/schemas/Position'}}
+        cash:
+          type: array
+          items:
+            type: object
+            required: [account_id, currency, total, available, value_mxn]
+            properties:
+              account_id: {type: string, format: uuid}
+              currency: {$ref: '#/components/schemas/Currency'}
+              total: {$ref: '#/components/schemas/Decimal'}
+              available: {$ref: '#/components/schemas/Decimal'}
+              value_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+        exposure:
+          type: array
+          description: Valor por instrumento, sumando sus listados
+          items:
+            type: object
+            required: [instrument_id, name, value_mxn, share_pct, listings]
+            properties:
+              value_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+              share_pct: {$ref: '#/components/schemas/NullableDecimal'}
+              listings: {type: array, items: {type: object, required: [listing_id, market, ticker, value_mxn]}}
+        reconciliation:
+          type: array
+          description: Estado por cuenta, incluido el aviso de cuentas sin conciliar
+          items: {type: object}
+    ReconciliationInput:
+      type: object
+      required: [account_id, as_of, securities, cash]
+      properties:
+        account_id: {type: string, format: uuid}
+        as_of: {type: string, format: date}
+        evidence_id: {type: string, format: uuid}
+        securities:
+          type: array
+          items:
+            type: object
+            required: [listing_id, quantity]
+            properties:
+              listing_id: {type: string, format: uuid}
+              quantity: {$ref: '#/components/schemas/Decimal'}
+        cash:
+          type: array
+          items:
+            type: object
+            required: [currency, total]
+            properties:
+              currency: {$ref: '#/components/schemas/Currency'}
+              total: {$ref: '#/components/schemas/Decimal'}
+              available: {$ref: '#/components/schemas/Decimal'}
+    Evidence:
+      type: object
+      required: [id, media_type, size_bytes, original_name]
+      properties:
+        id: {type: string, format: uuid}
+        media_type: {type: string, enum: [image/png, image/jpeg, application/pdf]}
+        size_bytes: {type: integer}
+        original_name: {type: string}
+    Reconciliation:
+      type: object
+      required: [id, account_id, as_of, status, items]
+      properties:
+        id: {type: string, format: uuid}
+        account_id: {type: string, format: uuid}
+        as_of: {type: string, format: date}
+        status: {type: string, enum: [balanced, differences, needs_review]}
+        observed_at: {type: string, format: date-time}
+        evidence_id: {type: [string, 'null'], format: uuid}
+        items:
+          type: array
+          items:
+            type: object
+            required: [kind, observed, calculated, difference]
+            properties:
+              kind: {type: string, enum: [SECURITY, CASH_TOTAL, CASH_AVAILABLE]}
+              label: {type: string}
+              listing_id: {type: [string, 'null'], format: uuid}
+              currency: {type: [string, 'null'], enum: [MXN, USD, null]}
+              observed: {$ref: '#/components/schemas/NullableDecimal'}
+              calculated: {$ref: '#/components/schemas/Decimal'}
+              difference: {$ref: '#/components/schemas/Decimal'}
