@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue'
 import { api, asApiError, type ApiError, type Instrument } from '../api/client'
-import { useCatalog } from '../catalog'
+import { INSTITUTION_NAMES, useCatalog } from '../catalog'
 import ErrorNotice from '../components/ErrorNotice.vue'
 import FormField from '../components/FormField.vue'
 import PriceTable from '../components/PriceTable.vue'
@@ -12,7 +12,7 @@ const loadError = ref<ApiError | null>(null)
 const accountError = ref<ApiError | null>(null)
 const etfError = ref<ApiError | null>(null)
 const busy = ref(false)
-const account = reactive({ alias: '', last4: '' })
+const account = reactive({ institution_code: 'BANAMEX', alias: '', last4: '' })
 const etf = reactive({ existing: '', name: '', isin: '', market: 'SIC', ticker: '', currency: 'MXN' })
 
 watch(() => etf.market, (market) => (etf.currency = market === 'US' ? 'USD' : 'MXN'))
@@ -26,7 +26,7 @@ async function addAccount() {
   busy.value = true
   accountError.value = null
   try {
-    await api('POST', '/accounts', { institution_code: 'BANAMEX', alias: account.alias, last4: account.last4 || null })
+    await api('POST', '/accounts', { ...account, last4: account.last4 || null })
     Object.assign(account, { alias: '', last4: '' })
     await refresh()
   } catch (e) { accountError.value = asApiError(e) } finally { busy.value = false }
@@ -62,13 +62,18 @@ async function addEtf() {
       <h2 id="accounts-title">Cuentas</h2>
       <ul v-if="accounts.length" class="list">
         <li v-for="a in accounts" :key="a.id">
-          <strong>{{ a.alias }}</strong> <span class="muted">Banamex {{ a.masked_number }}</span>
+          <strong>{{ a.alias }}</strong> <span class="muted">{{ INSTITUTION_NAMES[a.institution_code] ?? a.institution_code }} {{ a.masked_number }}</span>
         </li>
       </ul>
       <p v-else-if="loaded" class="muted">Agrega tu primera cuenta para empezar a capturar.</p>
       <form @submit.prevent="addAccount">
         <h3>Agregar cuenta</h3>
         <ErrorNotice :error="accountError" />
+        <FormField v-slot="{ id }" label="Institución" :error="accountError?.fields.institution_code">
+          <select :id="id" v-model="account.institution_code">
+            <option v-for="(name, code) in INSTITUTION_NAMES" :key="code" :value="code">{{ name }}</option>
+          </select>
+        </FormField>
         <FormField v-slot="{ id, invalid }" label="Nombre" :error="accountError?.fields.alias">
           <input :id="id" v-model="account.alias" :aria-invalid="invalid" maxlength="60" required />
         </FormField>

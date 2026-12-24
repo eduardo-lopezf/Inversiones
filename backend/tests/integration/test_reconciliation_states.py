@@ -5,6 +5,16 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.database import workspace_tx
+from tests.contracts_api import (
+    CEDE_PAID,
+    bim_account,
+    cede,
+    draft_terms,
+    payments_of,
+    prlv,
+    record_contract,
+    settle,
+)
 from tests.ledger_api import API, confirm, create_account, create_listing, draft, record
 
 
@@ -128,3 +138,100 @@ def test_observed_values_cannot_be_changed_nor_deleted(ws, account, listing):
         db.execute(text("UPDATE reconciliation_item SET observed = 1"))
     with workspace_tx(ws.id) as db:
         assert db.execute(text("DELETE FROM reconciliation_item")).rowcount == 0
+
+
+# Contratos: recorrido 2 de 002/quickstart.md
+
+
+def reconcile_bim(ws, account, contracts, total, day="2026-04-16"):
+    body = {"account_id": account, "as_of": day, "securities": [], "cash": [{"currency": "MXN", "total": total}],
+            "contracts": [{"contract_id": c, "principal": p} for c, p in contracts.items()]}
+    response = ws.client.post(f"{API}/reconciliations", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def differences(item):
+    return {i["label"]: i["difference"] for i in item["items"] if i["difference"] != "0"}
+
+
+def pay(ws, account, contract, day, **fields):
+    return record(ws, account, "INTEREST", day, contract_id=contract, **fields)
+
+
+def test_a_missing_interest_shows_its_exact_amount(ws):
+    account = bim_account(ws)
+    record_contract(ws, prlv(account))
+    contract = record_contract(ws, cede(account, [CEDE_PAID[0], CEDE_PAID[2]]))["id"]
+    item = reconcile_bim(ws, account, {contract: "120000"}, "134737.09")
+    assert (item["status"], differences(item)) == ("differences", {"Efectivo total MXN": "757.15"})
+    pay(ws, account, contract, "2026-03-15", scheduled_date="2026-03-15", interest="840", withholding="82.85")
+    updated = recalculate(ws, item)
+    assert (updated["status"], differences(updated)) == ("balanced", {})
+
+
+def test_a_missing_contract_shows_up_from_either_side(ws):
+    account = bim_account(ws)
+    # En el registro, pero no en lo capturado
+    contract = record_contract(ws, cede(account, ()))["id"]
+    item = reconcile_bim(ws, account, {}, "130000")
+    assert differences(item) == {"CEDE enero": "-120000"}
+    captured = next(i for i in item["items"] if i["kind"] == "CONTRACT")
+    assert (captured["contract_id"], captured["observed"], captured["currency"]) == (contract, None, "MXN")
+
+
+@pytest.mark.parametrize(("day", "expected"), [("2026-04-16", "needs_review"), ("2026-04-17", "balanced")])
+def test_a_late_payment_requires_review(ws, day, expected):
+    account = bim_account(ws)
+    contract = record_contract(ws, cede(account))["id"]
+    item = reconcile_bim(ws, account, {contract: "120000"}, "132433.69")
+    pay(ws, account, contract, day, interest="1")
+    assert status(ws, item) == expected
+
+
+def test_recalculating_follows_contracts_that_appear_and_disappear(ws):
+    account = bim_account(ws)
+    item = reconcile_bim(ws, account, {}, "250000")
+    assert item["status"] == "balanced"
+    contract = record_contract(ws, cede(account, ()))
+    assert status(ws, item) == "needs_review"
+    assert differences(recalculate(ws, item)) == {"CEDE enero": "-120000", "Efectivo total MXN": "120000"}
+    placement = payments_of(ws, contract["id"], "PLACEMENT")[0]
+    created = ws.client.post(f"{API}/transactions/{placement['id']}/corrections", json={"reason": "No existió"})
+    assert confirm(ws, created.json()["id"]).status_code == 200
+    final = recalculate(ws, item)
+    assert (final["status"], [i["kind"] for i in final["items"]]) == ("balanced", ["CASH_TOTAL"])
+
+
+def test_a_cancelled_contract_that_was_captured_keeps_its_value(ws):
+    account = bim_account(ws)
+    contract = record_contract(ws, cede(account, ()))["id"]
+    item = reconcile_bim(ws, account, {contract: "120000"}, "130000")
+    assert item["status"] == "balanced"
+    placement = payments_of(ws, contract, "PLACEMENT")[0]
+    created = ws.client.post(f"{API}/transactions/{placement['id']}/corrections", json={"reason": "No existió"})
+    confirm(ws, created.json()["id"])
+    assert differences(recalculate(ws, item)) == {"CEDE enero": "120000", "Efectivo total MXN": "-120000"}
+
+
+def test_an_unknown_contract_stays_as_a_difference(ws):
+    account = bim_account(ws)
+    body = {"account_id": account, "as_of": "2026-04-16", "securities": [],
+            "cash": [{"currency": "MXN", "total": "130000"}],
+            "unknown_contracts": [{"reference": "Folio 99", "currency": "MXN", "principal": "120000"}]}
+    item = ws.client.post(f"{API}/reconciliations", json=body).json()
+    assert differences(item) == {"Sin registrar: Folio 99": "120000", "Efectivo total MXN": "-120000"}
+    contract = record_contract(ws, cede(account, ()))["id"]
+    # Lo observado no se edita: hace falta otra conciliación
+    assert recalculate(ws, item)["status"] == "differences"
+    assert reconcile_bim(ws, account, {contract: "120000"}, "130000")["status"] == "balanced"
+
+
+def test_renaming_a_contract_changes_its_label_only(ws):
+    account = bim_account(ws)
+    contract = record_contract(ws, cede(account, ()))
+    item = reconcile_bim(ws, account, {contract["id"]: "120000"}, "130000")
+    settle(ws, draft_terms(ws, contract, alias="CEDE anual"))
+    listed = ws.client.get(f"{API}/reconciliations").json()[0]
+    assert (listed["status"], listed["items"][0]["label"]) == ("balanced", "CEDE anual")
+    assert item["items"][0]["label"] == "CEDE enero"

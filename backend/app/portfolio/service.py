@@ -9,13 +9,22 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.catalog.models import MARKET_NAMES, Listing
 from app.core.errors import not_found
+from app.fixed_income import contracts as fixed_income
 from app.identity.workspace import today
 from app.ledger import accounts
 from app.ledger.cost import replay
 from app.ledger.positions import cash_balances
 from app.ledger.queries import load_entries
 from app.market_data.service import latest_prices, latest_rate
-from app.portfolio.schemas import AccountStatus, CashOut, ExposureListing, ExposureOut, PortfolioOut, PositionOut
+from app.portfolio.schemas import (
+    AccountStatus,
+    CashOut,
+    ContractValue,
+    ExposureListing,
+    ExposureOut,
+    PortfolioOut,
+    PositionOut,
+)
 from app.portfolio.valuation import add_up, percent, total, value_holding
 from app.reconciliation.status import latest_by_account
 
@@ -107,15 +116,30 @@ def portfolio(db: Session, as_of: date | None, account_id: uuid.UUID | None, mar
                 )
             )
 
+    # Un contrato vale su capital vigente y solo existe en pesos (research.md R7 de 002)
+    contracts = [] if market else [
+        ContractValue(
+            contract_id=c.id, account_id=c.account_id, product=c.product, alias=c.alias, status=c.status,
+            currency=c.currency, principal=c.principal, value_mxn=c.principal, accrued_interest=c.accrued_interest,
+            maturity_date=c.maturity_date,
+        )
+        for c in fixed_income.every(db, as_of, loaded=entries) if c.principal
+    ]
+
     # Suma de lo valuable: complete y missing avisan si falta algo
-    total_mxn = sum((x.value_mxn for x in [*positions, *cash] if x.value_mxn is not None), Decimal(0))
+    securities_mxn, cash_mxn, fixed_income_mxn = (
+        sum((x.value_mxn for x in part if x.value_mxn is not None), Decimal(0)) for part in (positions, cash, contracts)
+    )
+    total_mxn = securities_mxn + cash_mxn + fixed_income_mxn
     totals = total(valued)
     missing = sorted(missing)
     reconciled = latest_by_account(db)
     return PortfolioOut(
         as_of=as_of, base_currency="MXN", complete=not missing, missing=missing, total_mxn=total_mxn,
-        includes_cash=not market, cost_mxn=totals.cost_mxn, unrealized_gain_mxn=totals.gain_mxn,
-        unrealized_return_pct=totals.return_pct, fx=rate, positions=positions, cash=cash,
+        securities_mxn=securities_mxn, fixed_income_mxn=fixed_income_mxn, cash_mxn=cash_mxn, includes_cash=not market,
+        cost_mxn=totals.cost_mxn, unrealized_gain_mxn=totals.gain_mxn, unrealized_return_pct=totals.return_pct,
+        fx=rate, positions=positions, cash=cash,
+        contracts=contracts,
         exposure=_exposure(positions, None if missing else total_mxn),
         reconciliation=[
             AccountStatus(account_id=a.id, alias=a.alias, status=status, as_of=reconciled_on)

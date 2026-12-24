@@ -46,7 +46,7 @@ mcp_tests() { cd mcp && uv run -q ruff check . && DB_HOST=127.0.0.1 DB_PORT="$DB
 backup_tests() { export BACKUP_TESTS=1; backend_tests tests/integration/test_backup.py; }
 users() {
   cd backend && export DB_HOST=127.0.0.1 DB_PORT || return 1
-  for user in registro conciliacion valuacion tokens volumen; do
+  for user in registro conciliacion valuacion tokens volumen contratos contratos-conciliacion intereses; do
     printf '%s\n' "$E2E_PASSWORD" |
       uv run -q python -m app.identity.cli create-user --email "$user@$E2E_DOMAIN" || return 1
   done

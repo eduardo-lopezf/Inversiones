@@ -1,9 +1,10 @@
-/** Cliente de la API. Las formas siguen specs/001-portafolio-etf-banamex/contracts/api.yaml. */
+/** Cliente de la API. Las formas siguen los contracts/api.yaml de specs/001 y specs/002. */
 import { ref } from 'vue'
 
 export type Market = 'SIC' | 'BMV' | 'US'
 export type CapturedType =
   | 'OPENING' | 'BUY' | 'SELL' | 'DIVIDEND' | 'FEE' | 'TAX' | 'DEPOSIT' | 'WITHDRAWAL' | 'FX_CONVERSION' | 'SPLIT'
+  | 'PLACEMENT' | 'INTEREST' | 'REDEMPTION'
 export type TransactionType = CapturedType | 'REVERSAL'
 
 export type ReconciliationStatus = 'never' | 'balanced' | 'differences' | 'needs_review'
@@ -14,7 +15,8 @@ export interface Account {
 }
 export interface Evidence { id: string; media_type: string; size_bytes: number; original_name: string }
 export interface ReconciliationItem {
-  kind: 'SECURITY' | 'CASH_TOTAL' | 'CASH_AVAILABLE'; listing_id: string | null; currency: string | null
+  kind: 'SECURITY' | 'CASH_TOTAL' | 'CASH_AVAILABLE' | 'CONTRACT' | 'CONTRACT_UNKNOWN'
+  listing_id: string | null; contract_id: string | null; currency: string | null
   label: string; observed: string | null; calculated: string; difference: string
 }
 export interface Reconciliation {
@@ -24,7 +26,7 @@ export interface Reconciliation {
 export interface Listing { id: string; market: Market; ticker: string; currency: string }
 export interface Instrument { id: string; name: string; isin: string | null; listings: Listing[] }
 export interface Leg {
-  kind: 'SECURITY' | 'CASH'; category: string; listing_id: string | null; market: Market | null
+  kind: 'SECURITY' | 'CASH' | 'CONTRACT'; category: string; listing_id: string | null; market: Market | null
   ticker: string | null; quantity: string | null; currency: string | null; amount: string | null
   cost_amount: string | null
 }
@@ -33,6 +35,7 @@ export interface Transaction {
   fx_to_base: string | null; fx_date: string | null; fx_source: string | null
   split_from: string | null; split_to: string | null
   reverses_id: string | null; reversed_by_id: string | null; replaces_id: string | null
+  contract_id: string | null; contract_alias: string | null; scheduled_date: string | null
   evidence_ids: string[]; source: string; note: string | null; recorded_at: string
 }
 export interface Draft {
@@ -43,8 +46,50 @@ export interface Draft {
       quantity_before: string; quantity_after: string; cost_before: string | null; cost_after: string | null
     }[]
     cash: { currency: string; total_before: string; total_after: string }[]
+    contracts: {
+      contract_id: string | null; alias: string; currency: string; principal_before: string; principal_after: string
+      interest: string; withholding: string
+    }[]
   }
 }
+export type Product = 'PRLV' | 'CEDE'
+export type ContractStatus = 'active' | 'overdue' | 'finished'
+export interface ContractTerms {
+  annual_rate: string; start_date: string; payment_dates: string[]; interest_basis: number; withholding_basis: number
+}
+export interface Estimate { gross: string; withholding: string | null; net: string | null }
+export interface ScheduledPayment {
+  scheduled_date: string; status: 'before_opening' | 'paid' | 'cancelled' | 'overdue' | 'expected'
+  is_maturity: boolean; principal: string; estimate: Estimate | null
+  paid: {
+    paid_on: string; principal: string; gross: string; withholding: string; net: string
+    gross_difference: string | null; withholding_difference: string | null
+  } | null
+}
+export interface Contract {
+  id: string; account_id: string; product: Product; alias: string; masked_number: string | null; currency: string
+  status: ContractStatus; principal: string; initial_principal: string; terms: ContractTerms; maturity_date: string
+  history_complete: boolean; accrued_interest: string; missing: string[]; schedule: ScheduledPayment[]
+}
+export interface CalendarItem extends ScheduledPayment {
+  contract_id: string; alias: string; product: Product; account_id: string
+}
+export interface PaymentCalendar {
+  from: string; to: string; currency: string; missing: string[]; overdue: CalendarItem[]; items: CalendarItem[]
+  totals: { principal: string; gross: string; withholding: string | null; net: string | null }
+}
+export interface InterestAmounts { gross: string; withholding: string; net: string }
+export interface Interest {
+  from: string; to: string; currency: string; total: InterestAmounts
+  items: (InterestAmounts & { contract_id: string; alias: string; product: Product; year: number })[]
+  years: (InterestAmounts & { year: number })[]
+}
+export interface TaxCertificate {
+  id: string; account_id: string; year: number; currency: string; nominal_interest: string; withholding: string
+  recorded_interest: string; recorded_withholding: string; interest_difference: string; withholding_difference: string
+  history_complete: boolean; evidence_id: string | null
+}
+export interface WithholdingRate { country: string; year: number; rate: string; source: string; shared: boolean }
 export interface Quote { value: string; date: string; source: string; stale: boolean }
 export interface ListingQuote extends Quote { listing_id: string }
 export interface IncomeTotal { currency: string; gross: string; withholding: string; net: string }
@@ -63,6 +108,7 @@ export interface Position {
 }
 export interface Portfolio {
   as_of: string; complete: boolean; missing: string[]; total_mxn: string; includes_cash: boolean
+  securities_mxn: string; fixed_income_mxn: string; cash_mxn: string
   cost_mxn: string | null; unrealized_gain_mxn: string | null; unrealized_return_pct: string | null
   fx: Quote | null
   positions: Position[]
@@ -71,6 +117,10 @@ export interface Portfolio {
     listings: { listing_id: string; market: Market; ticker: string; value_mxn: string | null }[]
   }[]
   cash: { account_id: string; currency: string; total: string; available: string; value_mxn: string | null }[]
+  contracts: {
+    contract_id: string; account_id: string; product: Product; alias: string; status: ContractStatus; currency: string
+    principal: string; value_mxn: string; accrued_interest: string; maturity_date: string
+  }[]
   reconciliation: { account_id: string; alias: string; status: ReconciliationStatus; as_of: string | null }[]
 }
 export interface ApiToken {

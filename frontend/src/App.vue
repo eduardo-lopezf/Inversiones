@@ -14,6 +14,8 @@ async function logout() {
     <strong>Inversiones</strong>
     <nav aria-label="Principal">
       <RouterLink to="/">Portafolio</RouterLink>
+      <RouterLink to="/contratos">Contratos</RouterLink>
+      <RouterLink to="/intereses">Intereses</RouterLink>
       <RouterLink to="/capturar">Capturar</RouterLink>
       <RouterLink to="/movimientos">Movimientos</RouterLink>
       <RouterLink to="/conciliar">Conciliar</RouterLink>

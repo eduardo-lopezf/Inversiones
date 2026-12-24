@@ -150,8 +150,9 @@ def opened(source, folder: Path | None = None) -> Iterator[tuple[Path, dict]]:
 
 def summary(manifest: dict) -> str:
     rows = {table: count for table, (count, _) in manifest["tables"].items()}
-    return (f"Respaldo del {manifest['created_at']}: {rows['account']} cuenta(s), {rows['transaction']} movimiento(s) "
-            f"y {len(manifest['evidence'])} evidencia(s)")
+    return (f"Respaldo del {manifest['created_at']}: {rows['account']} cuenta(s), {rows['transaction']} movimiento(s), "
+            # Un respaldo anterior a la renta fija no tiene esa tabla
+            f"{rows.get('contract', 0)} contrato(s) y {len(manifest['evidence'])} evidencia(s)")
 
 
 def restore(source) -> None:

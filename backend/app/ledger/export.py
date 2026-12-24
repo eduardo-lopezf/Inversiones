@@ -9,7 +9,8 @@ from app.ledger.schemas import TransactionOut
 COLUMNS = [
     "movimiento_id", "fecha_operacion", "fecha_liquidacion", "cuenta", "tipo", "clase", "categoria", "mercado",
     "ticker", "titulos", "moneda", "importe", "costo_inicial", "tipo_cambio", "fecha_tipo_cambio",
-    "fuente_tipo_cambio", "split_de", "split_a", "revierte_a", "sustituye_a", "nota",
+    "fuente_tipo_cambio", "split_de", "split_a", "revierte_a", "sustituye_a", "contrato",
+    "fecha_programada", "nota",
 ]
 
 
@@ -30,7 +31,8 @@ def to_csv(transactions: list[TransactionOut], aliases: dict[uuid.UUID, str]) ->
                 row["id"], row["trade_date"], row["settlement_date"], safe(aliases[t.account_id]), row["type"],
                 leg["kind"], leg["category"], leg["market"], safe(leg["ticker"]), leg["quantity"], leg["currency"],
                 leg["amount"], leg["cost_amount"], row["fx_to_base"], row["fx_date"], safe(row["fx_source"]),
-                row["split_from"], row["split_to"], row["reverses_id"], row["replaces_id"], safe(row["note"]),
+                row["split_from"], row["split_to"], row["reverses_id"], row["replaces_id"],
+                safe(row["contract_alias"]), row["scheduled_date"], safe(row["note"]),
             ])
     # La marca inicial hace que Excel reconozca los acentos
     return "\ufeff" + out.getvalue()

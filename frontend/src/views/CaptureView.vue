@@ -9,7 +9,7 @@ import EvidenceUpload from '../components/EvidenceUpload.vue'
 import FormField from '../components/FormField.vue'
 import { correcting } from '../correction'
 import { day, today } from '../format'
-import { buildInput, emptyForm, MARKET_NAMES, TYPE_NAMES, toForm, visibleFields, type Field } from '../ledger'
+import { buildInput, emptyForm, MARKET_NAMES, TYPE_NAMES, toForm, typesFor, visibleFields, type Field } from '../ledger'
 
 const router = useRouter()
 const { accounts, listings, load, loaded } = useCatalog()
@@ -33,10 +33,12 @@ const busy = ref(false)
 
 const listing = computed(() => listings.value.find((l) => l.id === form.listing_id))
 const visible = computed(() => new Set<Field>(visibleFields(form, listing.value?.currency)))
-const types = Object.entries(TYPE_NAMES).filter(([type]) => type !== 'REVERSAL')
+const types = typesFor(original)
 // En una corrección, los errores del reemplazo llegan con prefijo
 const wrong = (field: string) => error.value?.fields[field] ?? error.value?.fields[`replacement.${field}`]
 const opening = computed(() => form.type === 'OPENING')
+// La fecha de contratación sale de las condiciones
+const fixedDate = computed(() => form.type === 'PLACEMENT')
 
 const amountLabels: Partial<Record<string, string>> = {
   OPENING: 'Efectivo inicial (opcional)', DIVIDEND: 'Dividendo bruto', FX_CONVERSION: 'Importe entregado',
@@ -47,6 +49,8 @@ const texts = computed<{ field: Field; label: string; hint?: string }[]>(() => [
   { field: 'opening_cost', label: 'Costo total (opcional)', hint: 'Déjalo vacío si no lo conoces' },
   { field: 'amount', label: amountLabels[form.type] ?? 'Importe' },
   { field: 'to_amount', label: 'Importe recibido' },
+  { field: 'principal', label: form.type === 'REDEMPTION' ? 'Capital devuelto' : 'Capital' },
+  { field: 'interest', label: form.type === 'REDEMPTION' ? 'Interés bruto (opcional)' : 'Interés bruto' },
   { field: 'fee', label: 'Comisión (opcional)' },
   { field: 'vat', label: 'IVA (opcional)' },
   { field: 'withholding', label: 'Retención (opcional)' },
@@ -106,7 +110,8 @@ const confirm = (acceptDuplicates: boolean) => attempt(async () => {
 <template>
   <h1>{{ original ? 'Corregir movimiento' : 'Capturar movimiento' }}</h1>
   <p v-if="original">
-    El original del {{ day(original.trade_date) }} se conserva y se cancela con una reversa.
+    El original del {{ day(original.trade_date) }}<template v-if="original.contract_alias">, de
+    {{ original.contract_alias }},</template> se conserva y se cancela con una reversa.
   </p>
   <p v-if="done" role="status" class="notice good">{{ done }}</p>
   <ErrorNotice :error="error" />
@@ -136,8 +141,14 @@ const confirm = (acceptDuplicates: boolean) => attempt(async () => {
           <option v-for="[type, name] in types" :key="type" :value="type">{{ name }}</option>
         </select>
       </FormField>
-      <FormField v-slot="{ id, invalid }" label="Fecha de operación" :error="wrong('trade_date')">
-        <input :id="id" v-model="form.trade_date" type="date" :max="today()" :aria-invalid="invalid" required />
+      <FormField
+        v-slot="{ id, invalid }" label="Fecha de operación" :error="wrong('trade_date')"
+        :hint="fixedDate ? 'Se cambia en las condiciones del contrato' : undefined"
+      >
+        <input
+          :id="id" v-model="form.trade_date" type="date" :max="today()" :aria-invalid="invalid" :disabled="fixedDate"
+          required
+        />
       </FormField>
       <FormField
         v-if="visible.has('settlement_date')" v-slot="{ id, invalid }" label="Fecha de liquidación (opcional)"
@@ -182,6 +193,12 @@ const confirm = (acceptDuplicates: boolean) => attempt(async () => {
           <input :id="id" v-model="form.fx_date" type="date" :aria-invalid="invalid" />
         </FormField>
       </template>
+      <FormField
+        v-if="visible.has('scheduled_date')" v-slot="{ id, invalid }" label="Fecha programada (opcional)"
+        :error="wrong('scheduled_date')" hint="La del calendario del contrato que cubre este pago"
+      >
+        <input :id="id" v-model="form.scheduled_date" type="date" :aria-invalid="invalid" />
+      </FormField>
       <FormField v-slot="{ id }" label="Nota (opcional)" :error="wrong('note')">
         <input :id="id" v-model="form.note" maxlength="500" autocomplete="off" />
       </FormField>

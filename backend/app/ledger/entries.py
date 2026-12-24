@@ -33,6 +33,9 @@ class Entry:
     split_to: Decimal | None = None
     reverses_id: uuid.UUID | None = None
     note: str | None = None
+    contract_id: uuid.UUID | None = None
+    # Fecha programada que cubre un pago
+    scheduled_date: date | None = None
     id: uuid.UUID | None = None
     sequence: int = 0
 
@@ -47,12 +50,12 @@ class Entry:
 def effective(entries: list[Entry], as_of: date | None = None) -> list[Entry]:
     """Movimientos vigentes en orden. Una reversa y su original se excluyen; ambos tienen la misma fecha.
 
-    En un mismo día van primero los saldos iniciales, después los splits y al final las operaciones.
+    En un mismo día van primero los saldos iniciales, después los splits y contrataciones, y al final las operaciones.
     """
     reversed_ids = {e.reverses_id for e in entries if e.reverses_id}
     kept = [
         e for e in entries
         if e.type != "REVERSAL" and e.id not in reversed_ids and (as_of is None or e.trade_date <= as_of)
     ]
-    rank = {"OPENING": 0, "SPLIT": 1}
+    rank = {"OPENING": 0, "SPLIT": 1, "PLACEMENT": 1}
     return sorted(kept, key=lambda e: (e.trade_date, rank.get(e.type, 2), e.sequence))

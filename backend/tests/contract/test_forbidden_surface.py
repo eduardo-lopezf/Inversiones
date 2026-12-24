@@ -47,5 +47,6 @@ def test_every_route_is_in_the_contract():
     prefix = "/api/v1"
     built = {(p.removeprefix(prefix), m) for p, operations in surface()["paths"].items() for m in operations
              if p.startswith(prefix)}
-    declared = {(p, m) for p, operations in contract()["paths"].items() for m in operations if m != "parameters"}
+    declared = {(p, m) for p, operations in contract()["paths"].items() for m in operations
+                if m != "parameters"}
     assert built == declared

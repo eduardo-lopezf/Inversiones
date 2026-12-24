@@ -1,4 +1,4 @@
-"""Convierte una captura en partidas con signo. Funciones puras; tabla de tipos en data-model.md."""
+"""Convierte una captura en partidas con signo. Funciones puras; tablas de tipos en el data-model.md de 001 y 002."""
 
 import dataclasses
 from dataclasses import dataclass
@@ -34,18 +34,25 @@ RULES = {
     "WITHDRAWAL": Rule(("currency", "amount"), ("settlement_date",)),
     "FX_CONVERSION": Rule(("currency", "amount", "to_currency", "to_amount"), ("settlement_date", "fee")),
     "SPLIT": Rule(("listing_id", "split_from", "split_to")),
+    "PLACEMENT": Rule(("contract_id", "principal")),
+    "INTEREST": Rule(("contract_id", "interest"), ("withholding", "scheduled_date")),
+    "REDEMPTION": Rule(("contract_id", "principal"), ("interest", "withholding", "scheduled_date")),
 }
-STRICTLY_POSITIVE = ("quantity", "unit_price", "amount", "to_amount", "split_from", "split_to", "fx_to_base")
+CONTRACT_OPENING = Rule(("contract_id", "principal"))
+STRICTLY_POSITIVE = (
+    "quantity", "unit_price", "amount", "to_amount", "split_from", "split_to", "fx_to_base", "principal", "interest",
+)
 NOT_NEGATIVE = ("fee", "vat", "withholding", "opening_cost")
 
 
 def _errors(data: TransactionInput, listing_currency: str | None) -> dict[str, str]:
-    rule = RULES[data.type]
+    contract_opening = data.type == "OPENING" and data.contract_id is not None
+    rule = CONTRACT_OPENING if contract_opening else RULES[data.type]
     given = {name for name in TransactionInput.model_fields if getattr(data, name) is not None} - COMMON
     required = set(rule.required)
     allowed = required | set(rule.optional)
 
-    if data.type == "OPENING":
+    if data.type == "OPENING" and not contract_opening:
         cash, security = {"currency", "amount"}, {"quantity", "opening_cost"}
         if data.listing_id is None and not given & cash:
             required.add("listing_id")
@@ -82,10 +89,13 @@ def _errors(data: TransactionInput, listing_currency: str | None) -> dict[str, s
         errors.setdefault("to_currency", "Debe ser distinta de la moneda de origen")
     if data.split_from and data.split_from == data.split_to:
         errors.setdefault("split_to", "Debe ser distinto del valor inicial")
+    if data.contract_id and data.withholding and data.withholding > (data.interest or 0) + (data.principal or 0):
+        errors.setdefault("withholding", "No puede superar lo que pagó el contrato")
     return errors
 
 
 def build_entry(data: TransactionInput, listing_currency: str | None) -> Entry:
+    """La moneda es la del listado o la del contrato, si el movimiento tiene uno."""
     if errors := _errors(data, listing_currency):
         raise invalid(errors)
 
@@ -95,11 +105,24 @@ def build_entry(data: TransactionInput, listing_currency: str | None) -> Entry:
     def cash(category, amount, currency=data.currency or listing_currency):
         return Leg("CASH", category, currency=currency, amount=amount)
 
+    def contract(category, amount):
+        return Leg("CONTRACT", category, currency=listing_currency, amount=amount)
+
     def charges(*names):
         return [cash(name, -value) for name in names if (value := getattr(data, name))]
 
     legs: list[Leg]
     match data.type:
+        case "OPENING" if data.contract_id:
+            legs = [contract("opening", data.principal)]
+        case "PLACEMENT":
+            legs = [contract("principal", data.principal), cash("principal", -data.principal)]
+        case "INTEREST":
+            legs = [cash("income", data.interest), *charges("withholding")]
+        case "REDEMPTION":
+            legs = [contract("principal", -data.principal), cash("principal", data.principal)]
+            legs += [cash("income", data.interest)] if data.interest else []
+            legs += charges("withholding")
         case "OPENING":
             legs = [security("opening", data.quantity, data.opening_cost)] if data.listing_id else []
             if data.amount is not None:
@@ -131,7 +154,8 @@ def build_entry(data: TransactionInput, listing_currency: str | None) -> Entry:
         account_id=data.account_id, type=data.type, trade_date=data.trade_date,
         settlement_date=data.settlement_date or data.trade_date, legs=tuple(legs),
         fx_to_base=data.fx_to_base, fx_date=data.fx_date, fx_source=data.fx_source,
-        split_from=data.split_from, split_to=data.split_to, note=data.note,
+        split_from=data.split_from, split_to=data.split_to, note=data.note, contract_id=data.contract_id,
+        scheduled_date=data.scheduled_date,
     )
 
 
@@ -148,4 +172,5 @@ def reversal_of(original: Entry, note: str | None = None) -> Entry:
     return Entry(
         account_id=original.account_id, type="REVERSAL", trade_date=original.trade_date,
         settlement_date=original.settlement_date, legs=legs, reverses_id=original.id, note=note,
+        contract_id=original.contract_id, scheduled_date=original.scheduled_date,
     )

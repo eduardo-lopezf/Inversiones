@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from app.core.database import anonymous_tx, workspace_tx
+from tests.contracts_api import bim_account, prlv, record_contract
 
 PRIVATE = "SELECT relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid " \
           "WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace AND a.attname = 'workspace_id'"
@@ -31,6 +32,20 @@ def test_a_workspace_only_sees_itself(ws, other):
     with workspace_tx(ws.id) as db:
         assert set(db.execute(text("SELECT workspace_id FROM membership")).scalars()) == {ws.id}
         assert set(db.execute(text("SELECT id FROM workspace")).scalars()) == {ws.id}
+
+
+def test_fixed_income_tables_are_private(ws, other, rows):
+    private = {"contract", "contract_terms", "tax_certificate", "withholding_rate"}
+    assert private <= {t["relname"] for t in rows(PRIVATE)}
+    account = bim_account(ws, deposit=None)
+    contract = record_contract(ws, prlv(account))
+    assert contract["id"] in [str(i) for i in visible(ws, "contract")]
+    assert visible(other, "contract") == visible(other, "contract_terms") == []
+
+
+def visible(ws, table):
+    with workspace_tx(ws.id) as db:
+        return list(db.execute(text(f"SELECT id FROM {table}")).scalars())
 
 
 def test_a_workspace_cannot_write_into_another(ws, other):

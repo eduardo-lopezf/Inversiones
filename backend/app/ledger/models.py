@@ -42,6 +42,8 @@ class Transaction(Base):
     fx_source: Mapped[str | None]
     split_from: Mapped[Decimal | None] = mapped_column(Money)
     split_to: Mapped[Decimal | None] = mapped_column(Money)
+    contract_id: Mapped[uuid.UUID | None]
+    scheduled_date: Mapped[date | None]
     reverses_id: Mapped[uuid.UUID | None]
     replaces_id: Mapped[uuid.UUID | None]
     source: Mapped[str] = mapped_column(default="manual")
@@ -82,5 +84,6 @@ class TransactionDraft(Base):
     possible_duplicates: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID))
     status: Mapped[str] = mapped_column(default="pending")
     transaction_id: Mapped[uuid.UUID | None]
+    contract_id: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

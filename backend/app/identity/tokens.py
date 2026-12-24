@@ -32,6 +32,9 @@ READABLE = {
     "/api/v1/transactions": "read.transactions",
     "/api/v1/reconciliations": "read.reconciliations",
     "/api/v1/instruments": "read.instruments",
+    "/api/v1/contracts": "read.contracts",
+    "/api/v1/payment-calendar": "read.payment_calendar",
+    "/api/v1/interest": "read.interest",
 }
 KNOWN_METHODS = {"GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"}
 

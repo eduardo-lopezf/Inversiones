@@ -10,6 +10,8 @@ from pathlib import Path
 import httpx
 import pytest
 
+from tests.contracts_api import cede, prlv
+
 ROOT = Path(__file__).parents[3]
 PROJECT = "inversiones-test-backup"
 PORT = 8423
@@ -65,6 +67,11 @@ def ok(response):
     return response.json()
 
 
+def add_contract(client, body):
+    draft = ok(client.post("/contract-drafts", json=body))
+    return ok(client.post(f"/contract-drafts/{draft['id']}/confirm", json={}))
+
+
 def record(client, account, type_, day, **fields):
     body = {"account_id": account, "type": type_, "trade_date": day, **fields}
     draft = ok(client.post("/transaction-drafts", json=body))
@@ -72,11 +79,14 @@ def record(client, account, type_, day, **fields):
 
 
 def state(client) -> dict:
-    """Lo que el usuario ve: cifras, movimientos, conciliaciones y el contenido de cada evidencia."""
+    """Lo que el usuario ve: cifras, movimientos, contratos, conciliaciones y el contenido de cada evidencia."""
     paths = ("/portfolio?as_of=2026-01-09", "/transactions", "/accounts", "/instruments", "/reconciliations",
-             "/income?from=2026-01-01&to=2026-01-31")
+             "/income?from=2026-01-01&to=2026-01-31", "/portfolio?as_of=2026-04-30", "/contracts?as_of=2026-04-30",
+             "/payment-calendar?from=2026-01-01&to=2027-12-31", "/interest?from=2026-01-01&to=2026-12-31",
+             "/tax-certificates", "/withholding-rates")
     seen = {path: ok(client.get(path)) for path in paths}
     ids = {e for t in seen["/transactions"]["items"] for e in t["evidence_ids"]}
+    ids |= {c["evidence_id"] for c in seen["/tax-certificates"]}
     return {**seen, "evidence": {e: client.get(f"/evidence/{e}").content for e in ids}}
 
 
@@ -94,7 +104,7 @@ def installation(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def saved(installation):
-    """Una cuenta con movimientos, evidencia, precio y conciliación, ya respaldada."""
+    """Una cuenta de cada institución con todo lo que se puede capturar, ya respaldadas."""
     email = f"{uuid.uuid4().hex}@example.test"
     installation.compose("run", "--rm", "-T", "migrate", "python", "-m", "app.identity.cli", "create-user", "--email",
                          email, stdin=PASSWORD + "\n")
@@ -114,8 +124,26 @@ def saved(installation):
     ok(client.post("/reconciliations", json={
         "account_id": account, "as_of": "2026-01-09", "cash": [{"currency": "MXN", "total": "1"}],
         "securities": [{"listing_id": listing, "quantity": "15"}]}))
+    bim = ok(client.post("/accounts", json={"institution_code": "BIM", "alias": "Plazo"}))["id"]
+    record(client, bim, "DEPOSIT", "2026-01-15", currency="MXN", amount="250000")
+    add_contract(client, prlv(bim))
+    contract = add_contract(client, cede(bim, terms={"annual_rate": "0.08"}))
+    # Dos versiones de las condiciones
+    terms = {"alias": "CEDE enero", "reason": "Error de captura", "terms": contract["terms"] | {"annual_rate": "0.09"}}
+    draft = ok(client.post(f"/contracts/{contract['id']}/terms-drafts", json=terms))
+    ok(client.post(f"/contract-drafts/{draft['id']}/confirm", json={}))
+    pdf = b"%PDF-1.4 constancia ficticia"
+    proof = ok(client.post("/evidence", files={"file": ("c.pdf", pdf, "application/pdf")}))["id"]
+    ok(client.post("/tax-certificates", json={"account_id": bim, "year": 2026, "currency": "MXN", "evidence_id": proof,
+                                              "nominal_interest": "5227.78", "withholding": "500"}))
+    ok(client.post("/withholding-rates", json={"year": 2025, "rate": "0.005", "source": "Prueba"}))
+    ok(client.post("/reconciliations", json={
+        "account_id": bim, "as_of": "2026-04-30", "securities": [], "cash": [{"currency": "MXN", "total": "134737.09"}],
+        "contracts": [{"contract_id": contract["id"], "principal": "120000"}]}))
     before = state(client)
-    assert before["evidence"] == {evidence: PNG}
+    assert before["evidence"] == {evidence: PNG, proof: pdf}
+    assert before["/interest?from=2026-01-01&to=2026-12-31"]["total"]["withholding"] == "490.69"
+    assert [c["terms"]["annual_rate"] for c in before["/contracts?as_of=2026-04-30"]] == ["0.1", "0.09"]
     result = installation.script("backup")
     [file] = installation.files()
     return {"client": client, "email": email, "account": account, "before": before, "file": file,
@@ -127,7 +155,7 @@ def test_the_backup_is_encrypted_private_and_warns_about_the_key(installation, s
     assert content.startswith(b"age-encryption.org/v1")
     assert b"nota privada" not in content and b"PNG" not in content
     assert saved["file"].stat().st_mode & 0o077 == 0
-    assert "1 cuenta(s), 3 movimiento(s) y 1 evidencia(s)" in saved["output"]
+    assert "2 cuenta(s), 10 movimiento(s), 2 contrato(s) y 2 evidencia(s)" in saved["output"]
     assert "backup-key.sh" in saved["output"] and "AGE-SECRET" not in saved["output"]
 
 
@@ -208,17 +236,72 @@ def test_restore_recovers_everything_after_backing_up_the_current_state(installa
     assert recovered == changed
 
 
+def psql(installation, database, script):
+    installation.compose("exec", "-T", "database", "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1",
+                         stdin=script)
+
+
+def new_database(installation, name, revision="head"):
+    """Una base recién creada, como lo hace scripts/db-init.sh, hasta la versión indicada."""
+    psql(installation, "postgres", f"CREATE DATABASE {name} OWNER migrator;"
+                                   f"REVOKE ALL ON DATABASE {name} FROM PUBLIC;"
+                                   f"GRANT CONNECT ON DATABASE {name} TO app, backup;")
+    setup = (ROOT / "scripts/db-init.sh").read_text().split("\\connect inversiones\n")[1].split("SQL\n")[0]
+    psql(installation, name, setup)
+    installation.compose("run", "--rm", "-T", "-e", f"DB_NAME={name}", "migrate", "alembic", "upgrade", revision)
+
+
+def schema(installation, database):
+    dump = installation.compose("exec", "-T", "database", "pg_dump", "-U", "postgres", "--schema-only", database)
+    return [line for line in dump.stdout.splitlines() if not line.startswith(("\\restrict", "\\unrestrict"))]
+
+
 def test_restored_permissions_match_a_new_database(installation, saved):
     """Compara la estructura completa, con dueños, políticas y permisos, contra la de una base recién migrada."""
-    def schema(database):
-        dump = installation.compose("exec", "-T", "database", "pg_dump", "-U", "postgres", "--schema-only", database)
-        return [line for line in dump.stdout.splitlines() if not line.startswith(("\\restrict", "\\unrestrict"))]
+    new_database(installation, "nueva")
+    assert schema(installation, "inversiones") == schema(installation, "nueva")
 
-    sql = ("CREATE DATABASE nueva OWNER migrator", "REVOKE ALL ON DATABASE nueva FROM PUBLIC")
-    for statement in sql:
-        installation.compose("exec", "-T", "database", "psql", "-U", "postgres", "-c", statement)
-    setup = (ROOT / "scripts/db-init.sh").read_text().split("\\connect inversiones\n")[1].split("SQL\n")[0]
-    installation.compose("exec", "-T", "database", "psql", "-U", "postgres", "-d", "nueva", "-v", "ON_ERROR_STOP=1",
-                         stdin=setup)
-    installation.compose("run", "--rm", "-T", "-e", "DB_NAME=nueva", "migrate")
-    assert schema("inversiones") == schema("nueva")
+
+# Captura con la forma que tenía el libro antes de la migración 0006
+OLD_LEDGER = """
+CREATE TEMP TABLE x AS SELECT m.workspace_id w, m.user_id u, gen_random_uuid() a, gen_random_uuid() i,
+    gen_random_uuid() l, gen_random_uuid() t FROM membership m;
+INSERT INTO account (id, workspace_id, institution_id, alias)
+    SELECT a, w, (SELECT id FROM institution WHERE code = 'BANAMEX'), 'Anterior' FROM x;
+INSERT INTO instrument (id, workspace_id, name) SELECT i, w, 'ETF anterior' FROM x;
+INSERT INTO listing (id, workspace_id, instrument_id, market, ticker, currency) SELECT l, w, i, 'SIC', 'ANT', 'MXN'
+    FROM x;
+INSERT INTO transaction (id, workspace_id, account_id, type, trade_date, settlement_date, source, recorded_by)
+    SELECT t, w, a, 'OPENING', '2026-01-02', '2026-01-02', 'manual', u FROM x;
+INSERT INTO transaction_leg (id, workspace_id, transaction_id, position, kind, category, listing_id, quantity,
+                             cost_amount)
+    SELECT gen_random_uuid(), w, t, 0, 'SECURITY', 'opening', l, 10, 1000 FROM x;
+INSERT INTO transaction_leg (id, workspace_id, transaction_id, position, kind, category, currency, amount)
+    SELECT gen_random_uuid(), w, t, 1, 'CASH', 'opening', 'MXN', 5000 FROM x;
+"""
+
+
+def test_a_backup_from_before_fixed_income_is_upgraded(installation, saved, tmp_path):
+    """Va al final: deja en uso la base anterior."""
+    new_database(installation, "vieja", "0005")
+    email = f"{uuid.uuid4().hex}@example.test"
+    installation.compose("run", "--rm", "-T", "-e", "DB_NAME=vieja", "migrate", "python", "-m", "app.identity.cli",
+                         "create-user", "--email", email, stdin=PASSWORD + "\n")
+    psql(installation, "vieja", OLD_LEDGER)
+    file = tmp_path / "anterior.age"
+    # Como scripts/backup.sh, pero sobre la otra base
+    command = ('. scripts/lib.sh; load_backup_key; '
+               'docker compose run --rm -T -e DB_NAME=vieja backup </dev/null >"$1"')
+    installation.run("bash", "-euc", command, "scripts/backup.sh", str(file))
+
+    result = installation.script("restore", file, stdin="RESTAURAR\n")
+    assert "1 cuenta(s), 1 movimiento(s), 0 contrato(s) y 0 evidencia(s)" in result.stdout
+    client = installation.login(email)
+    portfolio = ok(client.get("/portfolio?as_of=2026-01-09"))
+    [position], [cash] = portfolio["positions"], portfolio["cash"]
+    assert (position["quantity"], position["cost"], cash["total"]) == ("10", "1000", "5000")
+    assert schema(installation, "inversiones") == schema(installation, "nueva")
+    # Y ya acepta contratos
+    bim = ok(client.post("/accounts", json={"institution_code": "BIM", "alias": "Plazo"}))["id"]
+    record(client, bim, "DEPOSIT", "2026-01-15", currency="MXN", amount="250000")
+    assert add_contract(client, prlv(bim))["status"] == "finished"

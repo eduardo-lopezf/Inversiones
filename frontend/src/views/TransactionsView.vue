@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { api, asApiError, query, type ApiError, type Transaction } from '../api/client'
+import { useRoute, useRouter } from 'vue-router'
+import { api, asApiError, query, type ApiError, type Contract, type Transaction } from '../api/client'
 import { useCatalog } from '../catalog'
 import ErrorNotice from '../components/ErrorNotice.vue'
 import FormField from '../components/FormField.vue'
@@ -11,7 +11,10 @@ import { MARKET_NAMES, TYPE_NAMES } from '../ledger'
 
 const router = useRouter()
 const { accounts, instruments, listings, load, alias } = useCatalog()
-const filters = reactive({ account_id: '', instrument_id: '', listing_id: '', market: '', type: '', from: '', to: '' })
+const filters = reactive({ account_id: '', contract_id: '', instrument_id: '', listing_id: '', market: '', type: '', from: '', to: '' })
+const { contrato } = useRoute().query
+if (typeof contrato === 'string') filters.contract_id = contrato
+const contracts = ref<Contract[]>([])
 const items = ref<Transaction[]>([])
 const cursor = ref<string | null>(null)
 const error = ref<ApiError | null>(null)
@@ -41,6 +44,7 @@ watch(filters, () => fetchPage(null))
 onMounted(() => {
   fetchPage(null)
   load().catch((e) => (error.value = asApiError(e)))
+  api<Contract[]>('GET', '/contracts').then((found) => (contracts.value = found), (e) => (error.value = asApiError(e)))
 })
 
 function correct(t: Transaction) {
@@ -56,6 +60,12 @@ function correct(t: Transaction) {
       <select :id="id" v-model="filters.account_id">
         <option value="">Todas</option>
         <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.alias }}</option>
+      </select>
+    </FormField>
+    <FormField v-if="contracts.length" v-slot="{ id }" label="Contrato">
+      <select :id="id" v-model="filters.contract_id">
+        <option value="">Todos</option>
+        <option v-for="c in contracts" :key="c.id" :value="c.id">{{ c.alias }}</option>
       </select>
     </FormField>
     <FormField v-slot="{ id }" label="ETF">
@@ -91,7 +101,7 @@ function correct(t: Transaction) {
   <div v-if="items.length" class="scroll card">
     <table>
       <thead>
-        <tr><th>Fecha</th><th>Tipo</th><th>Cuenta</th><th>ETF</th><th class="number">Títulos</th>
+        <tr><th>Fecha</th><th>Tipo</th><th>Cuenta</th><th>ETF o contrato</th><th class="number">Títulos</th>
           <th class="number">Efectivo</th><th>Nota</th><th><span class="hidden">Acciones</span></th></tr>
       </thead>
       <tbody>
@@ -103,7 +113,7 @@ function correct(t: Transaction) {
             <span v-if="t.replaces_id" class="tag">Corrección</span>
           </td>
           <td>{{ alias(t.account_id) }}</td>
-          <td><template v-if="security(t)">{{ security(t)!.ticker }} · {{ MARKET_NAMES[security(t)!.market!] }}</template></td>
+          <td><template v-if="security(t)">{{ security(t)!.ticker }} · {{ MARKET_NAMES[security(t)!.market!] }}</template><template v-else>{{ t.contract_alias }}</template></td>
           <td class="number">
             <template v-if="t.split_from">{{ decimal(t.split_from) }} → {{ decimal(t.split_to) }}</template>
             <template v-else-if="security(t) && security(t)!.quantity !== '0'">{{ decimal(security(t)!.quantity) }}</template>

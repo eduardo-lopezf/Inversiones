@@ -5,7 +5,7 @@ import uuid
 import pytest
 
 from tests.contract_schema import assert_matches
-from tests.ledger_api import API, confirm, create_account, create_listing, draft, position, record
+from tests.ledger_api import API, audited, confirm, create_account, create_listing, draft, position, record
 
 
 @pytest.fixture
@@ -213,4 +213,4 @@ def test_recording_and_correcting_are_audited_without_amounts(ws, account):
     response = ws.client.get(f"{API}/audit-events")
     actions = [e["action"] for e in response.json()]
     assert {"account.create", "transaction.confirm", "transaction.correct"} <= set(actions)
-    assert "98765" not in response.text and "privado" not in response.text
+    assert "98765" not in audited(ws) and "privado" not in response.text

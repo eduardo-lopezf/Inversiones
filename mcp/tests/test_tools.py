@@ -14,11 +14,11 @@ pytestmark = pytest.mark.usefixtures("token")
 ACCOUNT = {"id": "a", "alias": "Bolsa", "masked_number": "••••1234", "reconciliation_status": "balanced"}
 QUOTE = {"value": "1", "date": "2026-01-01", "source": "Bancanet", "stale": False}
 PORTFOLIO = {"as_of": "2026-01-09", "complete": True, "missing": [], "includes_cash": True, "positions": [],
-             "fx": None, "reconciliation": [{"status": "balanced"}], "total_mxn": "10.10"}
+             "fx": None, "contracts": [], "reconciliation": [{"status": "balanced"}], "total_mxn": "10.10"}
 ID = "00000000-0000-0000-0000-000000000001"
 
 
-def test_exactly_the_six_read_only_tools_over_stdio():
+def test_exactly_the_nine_read_only_tools_over_stdio():
     parameters = StdioServerParameters(
         command=sys.executable, args=["-m", "investment_mcp.server"], cwd=str(Path(__file__).parents[1])
     )
@@ -30,7 +30,7 @@ def test_exactly_the_six_read_only_tools_over_stdio():
     found = asyncio.run(tools())
     assert {t.name for t in found} == {
         "get_portfolio", "list_accounts", "list_transactions", "get_income", "get_reconciliation_status",
-        "find_instrument"}
+        "find_instrument", "list_contracts", "get_payment_calendar", "get_interest"}
     for tool in found:
         assert tool.annotations.read_only_hint is True and tool.annotations.destructive_hint is False
         assert "no confiable" in tool.description
@@ -57,8 +57,9 @@ def test_portfolio_warnings():
     warnings = content(FakeApi(portfolio=data).call("get_portfolio"))["warnings"]
     assert len(warnings) == 7
     assert "falta(n) 1 dato(s)" in warnings[0] and warnings[1].startswith("1 precio(s)")
-    assert "tipo de cambio" in warnings[2] and "no incluye efectivo" in warnings[3]
+    assert "tipo de cambio" in warnings[2] and "no incluye efectivo ni renta fija" in warnings[3]
     assert warnings[4].startswith("2 cuenta(s) nunca")
+    assert "la institución" in warnings[4] and "Bancanet" not in str(warnings)
 
 
 def test_transactions_map_the_period_and_hide_evidence():

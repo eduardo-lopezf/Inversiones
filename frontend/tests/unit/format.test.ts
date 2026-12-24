@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decimal, money, toPlain } from '../../src/format'
+import { decimal, money, plusDays, toPlain } from '../../src/format'
 
 describe('decimal', () => {
   it.each([
@@ -24,4 +24,10 @@ describe('toPlain', () => {
     'acepta %s', (typed, expected) => expect(toPlain(typed)).toBe(expected))
   it.each(['120,50', '1,23', '12,34.5', 'abc'])('no adivina %s: lo rechazará la validación', (typed) =>
     expect(toPlain(typed)).toBe(typed))
+})
+
+describe('plusDays', () => {
+  it.each([['2026-12-23', 90, '2027-03-23'], ['2028-02-28', 1, '2028-02-29']])('%s más %i días', (from, days, to) => {
+    expect(plusDays(from, days)).toBe(to)
+  })
 })

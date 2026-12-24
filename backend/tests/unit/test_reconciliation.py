@@ -4,7 +4,7 @@ from decimal import Decimal as D
 import pytest
 
 from app.reconciliation.compare import calculated_balances, compare, status_of
-from tests.builders import SIC, US, buy, entry, opening, sell
+from tests.builders import CONTRACT, SIC, US, buy, contract_entry, entry, opening, sell
 
 DAY = date(2026, 1, 10)
 SECURITY, TOTAL, AVAILABLE = "SECURITY", "CASH_TOTAL", "CASH_AVAILABLE"
@@ -69,3 +69,40 @@ def test_balances_use_trade_and_settlement_dates():
     assert calculated_balances(entries, DAY) == {
         (SECURITY, SIC): D(11), (TOTAL, "MXN"): D(1000), (AVAILABLE, "MXN"): D(900),
     }
+
+
+# Contratos (002, FR-014)
+
+FOLIO = ("MXN", "Folio 99")
+
+
+@pytest.mark.parametrize(
+    ("observed", "status"), [("120000", "balanced"), ("120000.01", "balanced"), ("119999.98", "differences")]
+)
+def test_principal_tolerance_is_one_cent(observed, status):
+    assert result({("CONTRACT", CONTRACT): D(observed)}, {("CONTRACT", CONTRACT): D(120000)})[1] == status
+
+
+def test_an_uncaptured_contract_is_a_difference_unless_it_ended():
+    calculated = {("CONTRACT", CONTRACT): D(120000)}
+    assert result({}, calculated) == ({("CONTRACT", CONTRACT): D(-120000)}, "differences")
+    assert result({}, {("CONTRACT", CONTRACT): D(0)}) == ({}, "balanced")
+
+
+@pytest.mark.parametrize("principal", ["50000", "0.01"])
+def test_an_unknown_contract_is_always_a_difference(principal):
+    observed = {("CONTRACT_UNKNOWN", FOLIO): D(principal)}
+    assert result(observed, {}) == ({("CONTRACT_UNKNOWN", FOLIO): D(principal)}, "differences")
+
+
+def test_balances_include_the_principal_at_that_date():
+    entries = [
+        entry("OPENING", "2026-01-01", currency="MXN", amount="1000"),
+        contract_entry("PLACEMENT", "2026-01-05", principal="600"),
+        contract_entry("REDEMPTION", "2026-01-09", principal="100", interest="5"),
+        contract_entry("REDEMPTION", "2026-01-11", principal="500"),
+    ]
+    assert calculated_balances(entries, DAY) == {
+        ("CONTRACT", CONTRACT): D(500), (TOTAL, "MXN"): D(505), (AVAILABLE, "MXN"): D(505),
+    }
+    assert calculated_balances(entries, date(2026, 1, 11))["CONTRACT", CONTRACT] == 0

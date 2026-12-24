@@ -60,8 +60,9 @@ def filters(
     listing_id: uuid.UUID | None = None,
     market: Market | None = None,
     type: TransactionType | None = None,
+    contract_id: uuid.UUID | None = None,
 ) -> queries.Filters:
-    return queries.Filters(account_id, date_from, date_to, instrument_id, listing_id, market, type)
+    return queries.Filters(account_id, date_from, date_to, instrument_id, listing_id, market, type, contract_id)
 
 
 CurrentFilters = Annotated[queries.Filters, Depends(filters)]

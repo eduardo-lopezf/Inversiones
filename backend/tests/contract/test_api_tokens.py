@@ -6,6 +6,7 @@ from sqlalchemy import text
 from app.identity.tokens import READABLE
 from tests.conftest import new_client
 from tests.contract_schema import assert_matches, contract
+from tests.contracts_api import bim_account, cede, record_contract
 from tests.ledger_api import API, create_account, record
 
 URL = f"{API}/api-tokens"
@@ -64,8 +65,10 @@ def test_the_allowed_operations_are_those_of_the_contract():
 
 def test_reads_the_same_as_the_session_and_is_audited(ws, claude):
     record(ws, create_account(ws), "DEPOSIT", amount="100", currency="MXN")
+    record_contract(ws, cede(bim_account(ws)))
     for path in READABLE:
-        url = path + ("?from=2026-01-01&to=2026-01-31" if path.endswith("/income") else "")
+        periodic = path.endswith(("/income", "/payment-calendar", "/interest"))
+        url = path + ("?from=2026-01-01&to=2026-12-31" if periodic else "")
         response = claude.get(url)
         assert response.status_code == 200, response.text
         assert response.json() == ws.client.get(url).json()
@@ -78,7 +81,12 @@ def test_reads_the_same_as_the_session_and_is_audited(ws, claude):
     [("POST", "/transaction-drafts"), ("POST", "/accounts"), ("POST", "/reconciliations"), ("POST", "/prices"),
      ("POST", "/fx-rates/refresh"), ("POST", "/evidence"), ("POST", "/api-tokens"), ("GET", "/api-tokens"),
      ("POST", "/session"), ("DELETE", "/session"), ("GET", "/audit-events"), ("GET", "/transactions/export"),
-     ("GET", "/prices"), ("GET", "/evidence/00000000-0000-0000-0000-000000000000"), ("PATCH", "/portfolio"),
+     ("POST", "/contract-schedule"), ("POST", "/contract-drafts"), ("GET", "/interest/export"),
+     ("POST", "/contract-drafts/00000000-0000-0000-0000-000000000000/confirm"),
+     ("POST", "/contracts/00000000-0000-0000-0000-000000000000/terms-drafts"), ("PATCH", "/contracts"),
+     ("GET", "/tax-certificates"), ("POST", "/tax-certificates"), ("GET", "/withholding-rates"),
+     ("POST", "/withholding-rates"), ("GET", "/prices"),
+     ("GET", "/evidence/00000000-0000-0000-0000-000000000000"), ("PATCH", "/portfolio"),
      ("HEAD", "/portfolio"), ("GET", "/portfolio/"), ("GET", "/no-existe")],
 )
 def test_everything_else_is_denied_and_audited(ws, claude, method, path):
@@ -125,7 +133,13 @@ def test_an_inactive_user_loses_the_token(ws, claude, superuser):
 
 def test_tokens_belong_to_their_workspace(ws, other, claude):
     create_account(other, "Ajena")
+    record_contract(other, cede(bim_account(other)))
     assert claude.get(f"{API}/accounts").json() == []
+    period = {"from": "2026-01-01", "to": "2026-12-31"}
+    assert claude.get(f"{API}/contracts").json() == []
+    calendar = claude.get(f"{API}/payment-calendar", params=period).json()
+    assert (calendar["overdue"], calendar["items"]) == ([], [])
+    assert claude.get(f"{API}/interest", params=period).json()["items"] == []
     token_id = ws.client.get(URL).json()[0]["id"]
     assert other.client.get(URL).json() == []
     assert other.client.delete(f"{URL}/{token_id}").status_code == 404

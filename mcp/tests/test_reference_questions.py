@@ -1,4 +1,5 @@
-"""Claude y el dashboard dan las mismas cifras, contra la API y PostgreSQL reales (FR-017, SC-005, SC-006)."""
+"""Claude y el dashboard dan las mismas cifras, contra la API y PostgreSQL reales (FR-017, SC-005 y SC-006 de 001; historia 4
+de 002)."""
 
 import os
 import secrets
@@ -95,6 +96,27 @@ def portfolio(api):
     for listing, value in ((sic, "60"), (us, "110")):
         post("/prices", listing_id=listing, price_date="2026-01-09", value=value, source="Bancanet")
     post("/fx-rates", rate_date="2026-01-09", rate="17.5", source="Manual")
+    # Posterior a las fechas de Banamex, para no cambiar sus cifras
+    bim = post("/accounts", institution_code="BIM", alias="Plazo BIM", last4="4321")["id"]
+    deposit = post("/transaction-drafts", account_id=bim, type="DEPOSIT", trade_date="2026-01-15", currency="MXN",
+                   amount="250000")
+    post(f"/transaction-drafts/{deposit['id']}/confirm")
+
+    def contract(product, principal, rate, dates, *payments):
+        draft = post("/contract-drafts", account_id=bim, product=product, alias=f"{product} enero", currency="MXN",
+                     principal=principal, payments=list(payments),
+                     terms={"annual_rate": rate, "start_date": "2026-01-15", "payment_dates": dates})
+        post(f"/contract-drafts/{draft['id']}/confirm")
+
+    def paid(type_, day, interest, withholding, **more):
+        return {"type": type_, "trade_date": day, "scheduled_date": day, "interest": interest,
+                "withholding": withholding, **more}
+
+    contract("PRLV", "100000", "0.10", ["2026-04-16"],
+             paid("REDEMPTION", "2026-04-16", "2527.78", "224.38", principal="100000"))
+    contract("CEDE", "120000", "0.09", [f"2026-{m:02}-15" for m in range(2, 13)] + ["2027-01-15"],
+             paid("INTEREST", "2026-02-15", "930", "91.73"), paid("INTEREST", "2026-03-15", "840", "82.85"),
+             paid("INTEREST", "2026-04-15", "930", "91.73"))
     post("/reconciliations", account_id=account, as_of="2026-01-09", cash=[{"currency": "MXN", "total": "5805.10"}],
          securities=[{"listing_id": sic, "quantity": "24"}, {"listing_id": us, "quantity": "2"}])
 
@@ -118,8 +140,9 @@ def dig(value, path):
     return value
 
 
-def test_there_are_ten_questions():
-    assert len(QUESTIONS) == 10
+def test_there_are_ten_questions_of_each_feature():
+    fixed_income = [q for q in QUESTIONS if q.get("feature") == "BIM"]
+    assert (len(QUESTIONS), len(fixed_income)) == (20, 10)
 
 
 @pytest.mark.parametrize("question", QUESTIONS, ids=[q["question"] for q in QUESTIONS])
@@ -133,13 +156,19 @@ def test_claude_and_the_dashboard_agree(portfolio, ask, question):
 def test_another_workspace_sees_nothing_of_it(portfolio, ask):
     for question in QUESTIONS:
         data = ask(question, ask.stranger)["data"]
-        assert "REF" not in str(data) and "Bolsa" not in str(data)
+        assert not any(name in str(data) for name in ("REF", "Bolsa", "BIM", "PRLV", "CEDE"))
 
 
-def test_writing_with_the_token_is_denied_and_audited(portfolio, api):
+def test_overdue_payments_are_announced(portfolio, ask):
+    question = next(q for q in QUESTIONS if q["tool"] == "get_payment_calendar")
+    assert "vencido(s) sin registrar" in ask(question)["warnings"][0]
+
+
+@pytest.mark.parametrize("path", ["/transaction-drafts", "/contract-drafts"])
+def test_writing_with_the_token_is_denied_and_audited(portfolio, api, path):
     port, (session, token), _ = api
     before = ok(session.get("/transactions"))
-    response = httpx.post(f"http://127.0.0.1:{port}/api/v1/transaction-drafts", json={},
+    response = httpx.post(f"http://127.0.0.1:{port}/api/v1{path}", json={},
                           headers={"Authorization": f"Bearer {token}"})
     assert (response.status_code, response.json()["code"]) == (403, "read_only_token")
     assert ok(session.get("/transactions")) == before

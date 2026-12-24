@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.core.database import anonymous_tx
 from app.core.limits import BodyLimit
 from app.evidence.routes import router as evidence_router
+from app.fixed_income.routes import router as fixed_income_router
 from app.identity.routes import router as identity_router
 from app.identity.tokens import TokenGate, presented
 from app.ledger.routes import router as ledger_router
@@ -69,7 +70,7 @@ def create_app() -> FastAPI:
     api = APIRouter(prefix="/api/v1")
     for router in (
         identity_router, audit_router, catalog_router, ledger_router, portfolio_router, evidence_router,
-        reconciliation_router, market_data_router,
+        reconciliation_router, market_data_router, fixed_income_router,
     ):
         api.include_router(router)
     app.include_router(api)

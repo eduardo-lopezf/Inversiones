@@ -8,6 +8,9 @@ import { moment, today } from '../format'
 const ACTIONS: Record<string, string> = {
   'account.create': 'Cuenta agregada', 'instrument.create': 'ETF agregado', 'listing.create': 'Mercado de un ETF agregado',
   'transaction.confirm': 'Movimiento confirmado', 'transaction.correct': 'Movimiento corregido',
+  'contract.create': 'Contrato registrado', 'contract.terms': 'Condiciones de un contrato corregidas',
+  'withholding_rate.create': 'Tasa de retención agregada',
+  'tax_certificate.create': 'Constancia capturada',
   'reconciliation.create': 'Conciliación guardada', 'reconciliation.recalculate': 'Conciliación recalculada',
   'evidence.create': 'Evidencia adjuntada', 'evidence.download': 'Evidencia abierta',
   'price.create': 'Precio capturado', 'fx_rate.create': 'Tipo de cambio capturado',
@@ -15,7 +18,8 @@ const ACTIONS: Record<string, string> = {
   'api_token.create': 'Token creado', 'api_token.revoke': 'Token revocado',
   'read.portfolio': 'Consultó el portafolio', 'read.income': 'Consultó dividendos', 'read.accounts': 'Consultó cuentas',
   'read.transactions': 'Consultó movimientos', 'read.reconciliations': 'Consultó conciliaciones',
-  'read.instruments': 'Buscó ETF',
+  'read.instruments': 'Buscó ETF', 'read.contracts': 'Consultó contratos',
+  'read.payment_calendar': 'Consultó el calendario de pagos', 'read.interest': 'Consultó intereses',
 }
 
 const tokens = ref<ApiToken[]>([])

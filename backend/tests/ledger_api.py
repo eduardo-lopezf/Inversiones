@@ -44,3 +44,10 @@ def record(ws, account, type_, day="2026-01-05", **fields):
 def position(ws, listing):
     positions = ws.client.get(f"{API}/portfolio").json()["positions"]
     return next((p for p in positions if p["listing_id"] == listing), None)
+
+
+def audited(ws) -> str:
+    """El contenido de la auditoría sin identificadores ni horas, que pueden traer cualquier serie de dígitos."""
+    events = ws.client.get(f"{API}/audit-events").json()
+    generated = {"id", "actor_id", "target", "occurred_at"}
+    return str([{k: v for k, v in event.items() if k not in generated} for event in events])

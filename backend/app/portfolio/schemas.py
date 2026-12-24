@@ -44,6 +44,20 @@ class CashOut(BaseModel):
     value_mxn: Dec | None
 
 
+class ContractValue(BaseModel):
+    contract_id: uuid.UUID
+    account_id: uuid.UUID
+    product: str
+    alias: str
+    status: str
+    currency: str
+    principal: Dec
+    value_mxn: Dec
+    # Bruto estimado; no forma parte del total
+    accrued_interest: Dec
+    maturity_date: date
+
+
 class AccountStatus(BaseModel):
     account_id: uuid.UUID
     alias: str
@@ -73,6 +87,10 @@ class PortfolioOut(BaseModel):
     complete: bool
     missing: list[str]
     total_mxn: Dec
+    # Las tres partes del total
+    securities_mxn: Dec
+    fixed_income_mxn: Dec
+    cash_mxn: Dec
     includes_cash: bool
     cost_mxn: Dec | None
     unrealized_gain_mxn: Dec | None
@@ -80,6 +98,7 @@ class PortfolioOut(BaseModel):
     fx: Quote | None
     positions: list[PositionOut]
     cash: list[CashOut]
+    contracts: list[ContractValue]
     exposure: list[ExposureOut]
     reconciliation: list[AccountStatus]
 

@@ -1,0 +1,642 @@
+{
+ "portfolio": {
+  "as_of": "2026-01-09",
+  "base_currency": "MXN",
+  "complete": true,
+  "missing": [],
+  "total_mxn": "11095.1",
+  "includes_cash": true,
+  "cost_mxn": "4881.392",
+  "unrealized_gain_mxn": "408.608",
+  "unrealized_return_pct": "8.3707270385",
+  "fx": {
+   "value": "17.5",
+   "date": "2026-01-09",
+   "source": "Manual",
+   "stale": false
+  },
+  "positions": [
+   {
+    "name": "ETF Ejemplo",
+    "market": "SIC",
+    "ticker": "REF",
+    "currency": "MXN",
+    "quantity": "24",
+    "cost": "1281.392",
+    "cost_mxn": "1281.392",
+    "value": "1440",
+    "value_mxn": "1440",
+    "realized_gain": "68.492",
+    "realized_gain_mxn": "68.492",
+    "realized_asset_effect_mxn": "68.492",
+    "realized_fx_effect_mxn": "0",
+    "unrealized_gain": "158.608",
+    "unrealized_gain_mxn": "158.608",
+    "unrealized_return_pct": "12.3777891543",
+    "asset_effect_mxn": "158.608",
+    "fx_effect_mxn": "0",
+    "price": {
+     "value": "60",
+     "date": "2026-01-09",
+     "source": "Bancanet",
+     "stale": false
+    },
+    "fx": null
+   },
+   {
+    "name": "ETF Ejemplo",
+    "market": "US",
+    "ticker": "REF",
+    "currency": "USD",
+    "quantity": "2",
+    "cost": "200",
+    "cost_mxn": "3600",
+    "value": "220",
+    "value_mxn": "3850",
+    "realized_gain": "0",
+    "realized_gain_mxn": "0",
+    "realized_asset_effect_mxn": "0",
+    "realized_fx_effect_mxn": "0",
+    "unrealized_gain": "20",
+    "unrealized_gain_mxn": "250",
+    "unrealized_return_pct": "6.9444444444",
+    "asset_effect_mxn": "350",
+    "fx_effect_mxn": "-100",
+    "price": {
+     "value": "110",
+     "date": "2026-01-09",
+     "source": "Bancanet",
+     "stale": false
+    },
+    "fx": {
+     "value": "17.5",
+     "date": "2026-01-09",
+     "source": "Manual",
+     "stale": false
+    }
+   }
+  ],
+  "cash": [
+   {
+    "currency": "MXN",
+    "total": "5805.1",
+    "available": "5805.1",
+    "value_mxn": "5805.1"
+   },
+   {
+    "currency": "USD",
+    "total": "0",
+    "available": "0",
+    "value_mxn": "0"
+   }
+  ],
+  "exposure": [
+   {
+    "name": "ETF Ejemplo",
+    "value_mxn": "5290",
+    "share_pct": "47.6787050139",
+    "listings": [
+     {
+      "market": "SIC",
+      "ticker": "REF",
+      "value_mxn": "1440"
+     },
+     {
+      "market": "US",
+      "ticker": "REF",
+      "value_mxn": "3850"
+     }
+    ]
+   }
+  ],
+  "reconciliation": [
+   {
+    "alias": "Bolsa",
+    "status": "differences",
+    "as_of": "2026-01-09"
+   }
+  ]
+ },
+ "portfolio_sic": {
+  "as_of": "2026-01-09",
+  "base_currency": "MXN",
+  "complete": true,
+  "missing": [],
+  "total_mxn": "1440",
+  "includes_cash": false,
+  "cost_mxn": "1281.392",
+  "unrealized_gain_mxn": "158.608",
+  "unrealized_return_pct": "12.3777891543",
+  "fx": {
+   "value": "17.5",
+   "date": "2026-01-09",
+   "source": "Manual",
+   "stale": false
+  },
+  "positions": [
+   {
+    "name": "ETF Ejemplo",
+    "market": "SIC",
+    "ticker": "REF",
+    "currency": "MXN",
+    "quantity": "24",
+    "cost": "1281.392",
+    "cost_mxn": "1281.392",
+    "value": "1440",
+    "value_mxn": "1440",
+    "realized_gain": "68.492",
+    "realized_gain_mxn": "68.492",
+    "realized_asset_effect_mxn": "68.492",
+    "realized_fx_effect_mxn": "0",
+    "unrealized_gain": "158.608",
+    "unrealized_gain_mxn": "158.608",
+    "unrealized_return_pct": "12.3777891543",
+    "asset_effect_mxn": "158.608",
+    "fx_effect_mxn": "0",
+    "price": {
+     "value": "60",
+     "date": "2026-01-09",
+     "source": "Bancanet",
+     "stale": false
+    },
+    "fx": null
+   }
+  ],
+  "cash": [],
+  "exposure": [
+   {
+    "name": "ETF Ejemplo",
+    "value_mxn": "1440",
+    "share_pct": "100",
+    "listings": [
+     {
+      "market": "SIC",
+      "ticker": "REF",
+      "value_mxn": "1440"
+     }
+    ]
+   }
+  ],
+  "reconciliation": [
+   {
+    "alias": "Bolsa",
+    "status": "differences",
+    "as_of": "2026-01-09"
+   }
+  ]
+ },
+ "portfolio_before_split": {
+  "as_of": "2026-01-07",
+  "base_currency": "MXN",
+  "complete": false,
+  "missing": [
+   "Precio de REF (EE. UU.)",
+   "Precio de REF (SIC)",
+   "Tipo de cambio MXN por USD"
+  ],
+  "total_mxn": "4805.1",
+  "includes_cash": true,
+  "cost_mxn": "4881.392",
+  "unrealized_gain_mxn": null,
+  "unrealized_return_pct": null,
+  "fx": null,
+  "positions": [
+   {
+    "name": "ETF Ejemplo",
+    "market": "SIC",
+    "ticker": "REF",
+    "currency": "MXN",
+    "quantity": "12",
+    "cost": "1281.392",
+    "cost_mxn": "1281.392",
+    "value": null,
+    "value_mxn": null,
+    "realized_gain": "68.492",
+    "realized_gain_mxn": "68.492",
+    "realized_asset_effect_mxn": "68.492",
+    "realized_fx_effect_mxn": "0",
+    "unrealized_gain": null,
+    "unrealized_gain_mxn": null,
+    "unrealized_return_pct": null,
+    "asset_effect_mxn": null,
+    "fx_effect_mxn": null,
+    "price": null,
+    "fx": null
+   },
+   {
+    "name": "ETF Ejemplo",
+    "market": "US",
+    "ticker": "REF",
+    "currency": "USD",
+    "quantity": "2",
+    "cost": "200",
+    "cost_mxn": "3600",
+    "value": null,
+    "value_mxn": null,
+    "realized_gain": "0",
+    "realized_gain_mxn": "0",
+    "realized_asset_effect_mxn": "0",
+    "realized_fx_effect_mxn": "0",
+    "unrealized_gain": null,
+    "unrealized_gain_mxn": null,
+    "unrealized_return_pct": null,
+    "asset_effect_mxn": null,
+    "fx_effect_mxn": null,
+    "price": null,
+    "fx": null
+   }
+  ],
+  "cash": [
+   {
+    "currency": "MXN",
+    "total": "4805.1",
+    "available": "4416.26",
+    "value_mxn": "4805.1"
+   },
+   {
+    "currency": "USD",
+    "total": "0",
+    "available": "0",
+    "value_mxn": "0"
+   }
+  ],
+  "exposure": [
+   {
+    "name": "ETF Ejemplo",
+    "value_mxn": null,
+    "share_pct": null,
+    "listings": [
+     {
+      "market": "SIC",
+      "ticker": "REF",
+      "value_mxn": null
+     },
+     {
+      "market": "US",
+      "ticker": "REF",
+      "value_mxn": null
+     }
+    ]
+   }
+  ],
+  "reconciliation": [
+   {
+    "alias": "Bolsa",
+    "status": "differences",
+    "as_of": "2026-01-09"
+   }
+  ]
+ },
+ "transactions": {
+  "items": [
+   {
+    "type": "DEPOSIT",
+    "trade_date": "2026-01-09",
+    "settlement_date": "2026-01-09",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "legs": [
+     {
+      "kind": "CASH",
+      "category": "transfer",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "1000",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "SPLIT",
+    "trade_date": "2026-01-08",
+    "settlement_date": "2026-01-08",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": "1",
+    "split_to": "2",
+    "legs": [
+     {
+      "kind": "SECURITY",
+      "category": "split",
+      "market": "SIC",
+      "ticker": "REF",
+      "quantity": "0",
+      "currency": null,
+      "amount": null,
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "DIVIDEND",
+    "trade_date": "2026-01-07",
+    "settlement_date": "2026-01-07",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "legs": [
+     {
+      "kind": "SECURITY",
+      "category": "income",
+      "market": "SIC",
+      "ticker": "REF",
+      "quantity": "0",
+      "currency": null,
+      "amount": null,
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "income",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "20",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "withholding",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-2",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "SELL",
+    "trade_date": "2026-01-06",
+    "settlement_date": "2026-01-08",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "legs": [
+     {
+      "kind": "SECURITY",
+      "category": "principal",
+      "market": "SIC",
+      "ticker": "REF",
+      "quantity": "-3",
+      "currency": null,
+      "amount": null,
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "principal",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "390",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "fee",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-1",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "vat",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-0.16",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "BUY",
+    "trade_date": "2026-01-05",
+    "settlement_date": "2026-01-05",
+    "fx_to_base": "18",
+    "fx_date": "2026-01-05",
+    "fx_source": "Prueba",
+    "split_from": null,
+    "split_to": null,
+    "legs": [
+     {
+      "kind": "SECURITY",
+      "category": "principal",
+      "market": "US",
+      "ticker": "REF",
+      "quantity": "2",
+      "currency": null,
+      "amount": null,
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "principal",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "USD",
+      "amount": "-200",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "BUY",
+    "trade_date": "2026-01-05",
+    "settlement_date": "2026-01-05",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "legs": [
+     {
+      "kind": "SECURITY",
+      "category": "principal",
+      "market": "SIC",
+      "ticker": "REF",
+      "quantity": "5",
+      "currency": null,
+      "amount": null,
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "principal",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-600",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "fee",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-1.5",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "vat",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-0.24",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "DEPOSIT",
+    "trade_date": "2026-01-02",
+    "settlement_date": "2026-01-02",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "legs": [
+     {
+      "kind": "CASH",
+      "category": "transfer",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "USD",
+      "amount": "200",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "OPENING",
+    "trade_date": "2026-01-02",
+    "settlement_date": "2026-01-02",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "legs": [
+     {
+      "kind": "SECURITY",
+      "category": "opening",
+      "market": "SIC",
+      "ticker": "REF",
+      "quantity": "10",
+      "currency": null,
+      "amount": null,
+      "cost_amount": "1000"
+     },
+     {
+      "kind": "CASH",
+      "category": "opening",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "5000",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   }
+  ],
+  "next_cursor": null
+ },
+ "income": {
+  "from": "2026-01-01",
+  "to": "2026-12-31",
+  "items": [
+   {
+    "currency": "MXN",
+    "gross": "20",
+    "withholding": "2",
+    "net": "18",
+    "name": "ETF Ejemplo",
+    "market": "SIC",
+    "ticker": "REF"
+   }
+  ],
+  "totals": [
+   {
+    "currency": "MXN",
+    "gross": "20",
+    "withholding": "2",
+    "net": "18"
+   }
+  ]
+ },
+ "reconciliations": [
+  {
+   "as_of": "2026-01-09",
+   "status": "differences",
+   "items": [
+    {
+     "kind": "SECURITY",
+     "currency": null,
+     "label": "REF (SIC)",
+     "observed": "24",
+     "calculated": "24",
+     "difference": "0"
+    },
+    {
+     "kind": "SECURITY",
+     "currency": null,
+     "label": "REF (EE. UU.)",
+     "observed": "2",
+     "calculated": "2",
+     "difference": "0"
+    },
+    {
+     "kind": "CASH_TOTAL",
+     "currency": "MXN",
+     "label": "Efectivo total MXN",
+     "observed": "5795.1",
+     "calculated": "5805.1",
+     "difference": "-10"
+    }
+   ]
+  }
+ ]
+}

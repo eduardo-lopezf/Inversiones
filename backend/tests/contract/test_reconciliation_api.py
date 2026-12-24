@@ -3,8 +3,9 @@ import uuid
 import pytest
 
 from tests.contract_schema import assert_matches
+from tests.contracts_api import bim_account, cede, prlv, record_contract
 from tests.files import evidence, unique, upload
-from tests.ledger_api import API, create_account, create_listing, record
+from tests.ledger_api import API, audited, create_account, create_listing, record
 
 
 @pytest.fixture
@@ -97,4 +98,75 @@ def test_reconciling_is_audited_without_amounts(ws, body):
     ws.client.post(f"{API}/reconciliations/{created['id']}/recalculate")
     response = ws.client.get(f"{API}/audit-events")
     assert {"reconciliation.create", "reconciliation.recalculate"} <= {e["action"] for e in response.json()}
-    assert "5805" not in response.text
+    assert "5805" not in audited(ws)
+
+
+# Contratos (002)
+
+
+@pytest.fixture
+def bim(ws):
+    return bim_account(ws)
+
+
+@pytest.fixture
+def contract(ws, bim):
+    return record_contract(ws, cede(bim))["id"]
+
+
+def observed(account, contract, **changes):
+    return {"account_id": account, "as_of": "2026-04-15", "securities": [],
+            "cash": [{"currency": "MXN", "total": "132433.69"}],
+            "contracts": [{"contract_id": contract, "principal": "120000"}]} | changes
+
+
+def test_contracts_are_compared(ws, bim, contract):
+    unknown = [{"reference": " Folio 99 ", "currency": "MXN", "principal": "50000"}]
+    response = post(ws, observed(bim, contract, unknown_contracts=unknown))
+    created = assert_matches(response, "post", "/reconciliations", 201).json()
+    assert created["status"] == "differences"
+    assert [(i["kind"], i["contract_id"], i["label"], i["difference"]) for i in created["items"]] == [
+        ("CONTRACT", contract, "CEDE enero", "0"),
+        ("CONTRACT_UNKNOWN", None, "Sin registrar: Folio 99", "50000"),
+        ("CASH_TOTAL", None, "Efectivo total MXN", "0"),
+    ]
+    assert_matches(ws.client.get(f"{API}/reconciliations"), "get", "/reconciliations", 200)
+
+
+def test_only_contracts_are_enough(ws, bim, contract):
+    assert post(ws, observed(bim, contract, cash=[])).status_code == 201
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [({"contracts": [{"contract_id": str(uuid.uuid4()), "principal": "1"}]}, "contracts.0.contract_id"),
+     ({"unknown_contracts": [{"reference": " ", "currency": "MXN", "principal": "1"}]},
+      "unknown_contracts.0.reference"),
+     ({"unknown_contracts": [{"reference": "x" * 61, "currency": "MXN", "principal": "1"}]},
+      "unknown_contracts.0.reference"),
+     ({"unknown_contracts": [{"reference": "A", "currency": "MXN", "principal": "0"}]},
+      "unknown_contracts.0.principal"),
+     ({"unknown_contracts": [{"reference": "A", "currency": "USD", "principal": "1"}]}, "unknown_contracts.0.currency"),
+     ({"unknown_contracts": [{"reference": r, "currency": "MXN", "principal": "1"} for r in ("a1", "A1")]},
+      "unknown_contracts")],
+)
+def test_contract_validation(ws, bim, contract, change, field):
+    response = post(ws, observed(bim, contract, **change))
+    assert (response.status_code, set(response.json()["fields"])) == (422, {field})
+
+
+def test_a_contract_is_captured_once_with_a_valid_principal(ws, bim, contract):
+    def fields(*principals):
+        captured = [{"contract_id": contract, "principal": p} for p in principals]
+        return set(post(ws, observed(bim, contract, contracts=captured)).json()["fields"])
+
+    assert fields("1", "1") == {"contracts"}
+    assert fields("-1") == fields("1.001") == {"contracts.0.principal"}
+
+
+def test_a_contract_of_another_account_or_workspace_is_unknown(ws, other, bim, contract):
+    second = bim_account(ws, "Otra")
+    assert set(post(ws, observed(second, contract)).json()["fields"]) == {"contracts.0.contract_id"}
+    theirs = bim_account(other)
+    record_contract(other, prlv(theirs))
+    assert set(post(other, observed(theirs, contract)).json()["fields"]) == {"contracts.0.contract_id"}

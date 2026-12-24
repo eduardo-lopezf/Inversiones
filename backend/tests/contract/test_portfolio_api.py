@@ -3,6 +3,7 @@ import uuid
 import pytest
 
 from tests.contract_schema import assert_matches
+from tests.contracts_api import bim_account, cede, prlv, record_contract
 from tests.ledger_api import API, create_account, create_listing, record
 from tests.market_api import portfolio, price, rate
 
@@ -141,3 +142,50 @@ def test_nothing_crosses_between_workspaces(ws, other, account, listings):
 @pytest.mark.parametrize("path", ["/prices", "/fx-rates", "/income?from=2026-01-01&to=2026-01-31"])
 def test_requires_a_session(anonymous, path):
     assert anonymous.get(f"{API}{path}").status_code == 401
+
+
+def test_banamex_and_bim_together(ws, account, listings):
+    sic, us = listings
+    price(ws, sic, "2026-04-16", "120")
+    price(ws, us, "2026-04-16", "110")
+    rate(ws, "2026-04-16", "17.5")
+    alone = portfolio(ws, as_of="2026-04-30")
+    assert (alone["total_mxn"], alone["fixed_income_mxn"], alone["contracts"]) == ("5050", "0", [])
+
+    bim = bim_account(ws)
+    record_contract(ws, prlv(bim))
+    contract = record_contract(ws, cede(bim))
+    body = assert_matches(
+        ws.client.get(f"{API}/portfolio", params={"as_of": "2026-04-30"}), "get", "/portfolio", 200).json()
+    assert (body["securities_mxn"], body["fixed_income_mxn"], body["cash_mxn"], body["total_mxn"]) == (
+        "5050", "120000", "134737.09", "259787.09")
+    # Lo de Banamex no cambia; el devengado se muestra y no se suma
+    assert [body[k] for k in ("positions", "cost_mxn", "unrealized_gain_mxn")] == [
+        alone[k] for k in ("positions", "cost_mxn", "unrealized_gain_mxn")]
+    assert body["contracts"] == [{
+        "contract_id": contract["id"], "account_id": bim, "product": "CEDE", "alias": "CEDE enero", "status": "active",
+        "currency": "MXN", "principal": "120000", "value_mxn": "120000", "accrued_interest": "450",
+        "maturity_date": "2027-01-15"}]
+
+    only_bim = portfolio(ws, as_of="2026-04-16", account_id=bim)
+    assert (only_bim["total_mxn"], only_bim["securities_mxn"], only_bim["complete"]) == ("254737.09", "0", True)
+    only_banamex = portfolio(ws, as_of="2026-04-30", account_id=account)
+    assert (only_banamex["total_mxn"], only_banamex["contracts"]) == ("5050", [])
+
+
+def test_filtering_by_market_leaves_out_fixed_income(ws, listings):
+    price(ws, listings[0], "2026-04-16", "120")
+    record_contract(ws, cede(bim_account(ws)))
+    body = portfolio(ws, as_of="2026-04-30", market="SIC")
+    assert (body["total_mxn"], body["securities_mxn"], body["fixed_income_mxn"], body["cash_mxn"]) == (
+        "1200", "1200", "0", "0")
+    assert (body["contracts"], body["includes_cash"]) == ([], False)
+
+
+def test_a_matured_contract_keeps_its_principal_until_it_is_paid(ws):
+    record_contract(ws, prlv(bim_account(ws), ()))
+    body = portfolio(ws, as_of="2026-04-30")
+    [contract] = body["contracts"]
+    assert (contract["status"], contract["principal"], contract["accrued_interest"]) == ("overdue", "100000", "0")
+    assert body["total_mxn"] == "250000"
+    assert portfolio(ws, as_of="2026-01-14")["contracts"] == []

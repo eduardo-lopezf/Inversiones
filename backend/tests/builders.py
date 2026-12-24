@@ -10,6 +10,7 @@ from app.ledger.schemas import TransactionInput
 ACCOUNT = uuid.UUID(int=1)
 SIC = uuid.UUID(int=10)
 US = uuid.UUID(int=20)
+CONTRACT = uuid.UUID(int=30)
 CURRENCIES = {SIC: "MXN", US: "USD"}
 _sequence = itertools.count(1)
 FX = {"fx_date": "2026-01-02", "fx_source": "prueba"}
@@ -37,3 +38,9 @@ def sell(day, quantity, price, **more):
 
 def split(day, from_, to, listing=SIC):
     return entry("SPLIT", day, listing_id=listing, split_from=from_, split_to=to)
+
+
+def contract_entry(type_, day, **fields):
+    data = TransactionInput.model_validate(
+        {"account_id": ACCOUNT, "type": type_, "trade_date": day, "contract_id": CONTRACT, **fields})
+    return build_entry(data, "MXN").stored(uuid.uuid4(), next(_sequence))

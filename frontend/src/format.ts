@@ -35,6 +35,12 @@ export function day(iso: string): string {
   return `${date} ${months[Number(month) - 1]} ${year}`
 }
 
+export function plusDays(iso: string, days: number): string {
+  const date = new Date(`${iso}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
 /** Un instante, en la hora de la Ciudad de México. */
 export const moment = (iso: string) =>
   new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Mexico_City' })

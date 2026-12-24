@@ -1,4 +1,4 @@
-# Diez preguntas con su herramienta y la cifra esperada, sobre el caso de referencia de quickstart.md.
+# Preguntas de Banamex (001) y de renta fija (002), diez de cada una, con su herramienta y la cifra esperada, sobre el caso de referencia de quickstart.md.
 # `value` es la ruta dentro de data; `dashboard` es la misma cifra en la consulta que usa la pantalla.
 - question: ¿Cuánto vale mi portafolio?
   tool: get_portfolio
@@ -54,9 +54,79 @@
   value: items.0.fx_to_base
   expected: "18"
   dashboard: {path: /transactions, params: {type: BUY, market: US}, value: items.0.fx_to_base}
-- question: ¿Mi cuenta cuadra con Bancanet?
+- question: ¿Mi cuenta de Banamex cuadra?
   tool: get_reconciliation_status
   arguments: {}
   value: 0.status
   expected: balanced
   dashboard: {path: /accounts, params: {}, value: 0.reconciliation_status}
+- question: ¿Cuánto ISR me retuvo BIM en 2026?
+  feature: BIM
+  tool: get_interest
+  arguments: {date_from: "2026-01-01", date_to: "2026-12-31"}
+  value: years.0.withholding
+  expected: "490.69"
+  dashboard: {path: /interest, params: {from: "2026-01-01", to: "2026-12-31"}, value: years.0.withholding}
+- question: ¿Cuánto interés bruto me pagaron en 2026?
+  feature: BIM
+  tool: get_interest
+  arguments: {date_from: "2026-01-01", date_to: "2026-12-31"}
+  value: total.gross
+  expected: "5227.78"
+  dashboard: {path: /interest, params: {from: "2026-01-01", to: "2026-12-31"}, value: total.gross}
+- question: ¿Cuánto interés neto me dejó el CEDE?
+  feature: BIM
+  tool: get_interest
+  arguments: {date_from: "2026-01-01", date_to: "2026-12-31"}
+  value: items.0.net
+  expected: "2433.69"
+  dashboard: {path: /interest, params: {from: "2026-01-01", to: "2026-12-31"}, value: items.0.net}
+- question: ¿Cuánto capital tengo en renta fija?
+  feature: BIM
+  tool: get_portfolio
+  arguments: {as_of: "2026-04-16"}
+  value: fixed_income_mxn
+  expected: "120000"
+  dashboard: {path: /portfolio, params: {as_of: "2026-04-16"}, value: fixed_income_mxn}
+- question: ¿Cuánto interés ha devengado mi CEDE sin cobrarse?
+  feature: BIM
+  tool: list_contracts
+  arguments: {as_of: "2026-04-30", status: "active"}
+  value: 0.accrued_interest
+  expected: "450"
+  dashboard: {path: /contracts, params: {as_of: "2026-04-30", status: "active"}, value: 0.accrued_interest}
+- question: ¿A qué tasa está mi CEDE?
+  feature: BIM
+  tool: list_contracts
+  arguments: {as_of: "2026-04-30", status: "active"}
+  value: 0.terms.annual_rate
+  expected: "0.09"
+  dashboard: {path: /contracts, params: {as_of: "2026-04-30", status: "active"}, value: 0.terms.annual_rate}
+- question: ¿Cuándo vence mi CEDE?
+  feature: BIM
+  tool: list_contracts
+  arguments: {as_of: "2026-04-30", status: "active"}
+  value: 0.maturity_date
+  expected: "2027-01-15"
+  dashboard: {path: /contracts, params: {as_of: "2026-04-30", status: "active"}, value: 0.maturity_date}
+- question: ¿Qué pagos me faltan por registrar?
+  feature: BIM
+  tool: get_payment_calendar
+  arguments: {date_from: "2026-04-01", date_to: "2026-04-30"}
+  value: overdue.0.scheduled_date
+  expected: "2026-05-15"
+  dashboard: {path: /payment-calendar, params: {from: "2026-04-01", to: "2026-04-30"}, value: overdue.0.scheduled_date}
+- question: ¿Cuánto me pagó el PRLV al vencer?
+  feature: BIM
+  tool: get_payment_calendar
+  arguments: {date_from: "2026-04-01", date_to: "2026-04-30"}
+  value: items.1.paid.net
+  expected: "2303.4"
+  dashboard: {path: /payment-calendar, params: {from: "2026-04-01", to: "2026-04-30"}, value: items.1.paid.net}
+- question: ¿Cuál fue el último pago de interés del CEDE?
+  feature: BIM
+  tool: list_transactions
+  arguments: {type: "INTEREST"}
+  value: items.0.scheduled_date
+  expected: "2026-04-15"
+  dashboard: {path: /transactions, params: {type: "INTEREST"}, value: items.0.scheduled_date}

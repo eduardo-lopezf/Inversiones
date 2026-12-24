@@ -5,6 +5,8 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: () => import('./views/PortfolioView.vue') },
+    { path: '/contratos', component: () => import('./views/ContractsView.vue') },
+    { path: '/intereses', component: () => import('./views/InterestView.vue') },
     { path: '/capturar', component: () => import('./views/CaptureView.vue') },
     { path: '/movimientos', component: () => import('./views/TransactionsView.vue') },
     { path: '/conciliar', component: () => import('./views/ReconciliationView.vue') },

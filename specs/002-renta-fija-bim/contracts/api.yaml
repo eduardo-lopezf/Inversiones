@@ -1,0 +1,512 @@
+# Fragmento que se combina con ../../001-portafolio-etf-banamex/contracts/api.yaml (research.md R10):
+# los objetos se unen, las listas se concatenan y repetir un valor simple es un error.
+paths:
+  /contracts:
+    get:
+      summary: Listar contratos con su capital, calendario e importes estimados
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {name: as_of, in: query, schema: {type: string, format: date}}
+        - {name: account_id, in: query, schema: {type: string, format: uuid}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/ContractStatus'}}
+      responses:
+        '200':
+          description: Contratos, sin los revertidos
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Contract'}}
+        '422': {$ref: '#/components/responses/Problem'}
+  /contract-schedule:
+    post:
+      summary: Proponer fechas e importes estimados; no guarda nada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScheduleInput'}
+      responses:
+        '200':
+          description: Calendario propuesto
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [currency, missing, items]
+                properties:
+                  currency: {$ref: '#/components/schemas/Currency'}
+                  missing: {type: array, items: {type: string}, description: Años sin tasa de retención}
+                  items: {type: array, items: {$ref: '#/components/schemas/ScheduledPayment'}}
+        '422': {$ref: '#/components/responses/Problem'}
+  /contract-drafts:
+    post:
+      summary: Crear borrador de un contrato con su contratación o corte y sus pagos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ContractInput'}
+      responses:
+        '201':
+          description: Vista previa. Se descarta con DELETE /transaction-drafts/{id}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Draft'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /contract-drafts/{id}/confirm:
+    post:
+      summary: Registrar todo o nada; repetir la llamada devuelve el mismo contrato
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                accept_duplicates: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Contrato registrado o con sus condiciones nuevas
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Contract'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /contracts/{id}/terms-drafts:
+    post:
+      summary: Crear borrador para corregir las condiciones
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alias, terms, reason]
+              additionalProperties: false
+              properties:
+                alias: {type: string, minLength: 1, maxLength: 60}
+                last4: {type: string, pattern: '^[A-Za-z0-9]{4}$'}
+                terms: {$ref: '#/components/schemas/ContractTerms'}
+                reason: {type: string, minLength: 3, maxLength: 500}
+      responses:
+        '201':
+          description: Vista previa. Se confirma en /contract-drafts/{id}/confirm
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Draft'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /payment-calendar:
+    get:
+      summary: Pagos y vencimientos programados en un periodo, y aparte todo lo vencido sin registrar
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Fechas en orden, con totales de lo que falta cobrar
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentCalendar'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /interest:
+    get:
+      summary: Intereses y retenciones registrados por contrato y año
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Importes según la fecha real de pago
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Interest'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /interest/export:
+    get:
+      summary: Exportar cada pago a CSV; neutraliza celdas con fórmulas
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Un renglón por pago
+          content:
+            text/csv: {schema: {type: string}}
+        '422': {$ref: '#/components/responses/Problem'}
+  /tax-certificates:
+    get:
+      summary: Constancias capturadas y su diferencia contra lo registrado
+      responses:
+        '200':
+          description: La más reciente por cuenta y año
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/TaxCertificate'}}
+    post:
+      summary: Capturar los importes de una constancia
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, year, currency, nominal_interest, withholding]
+              additionalProperties: false
+              properties:
+                account_id: {type: string, format: uuid}
+                year: {type: integer, minimum: 2000, maximum: 2100}
+                currency: {type: string, enum: [MXN]}
+                nominal_interest: {$ref: '#/components/schemas/Decimal'}
+                withholding: {$ref: '#/components/schemas/Decimal'}
+                evidence_id: {type: string, format: uuid}
+      responses:
+        '201':
+          description: Constancia guardada y comparada
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TaxCertificate'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /withholding-rates:
+    get:
+      summary: Tasas de retención vigentes por año
+      responses:
+        '200':
+          description: Una por año
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/WithholdingRate'}}
+    post:
+      summary: Agregar la tasa de un año para el país fiscal de este espacio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [year, rate, source]
+              additionalProperties: false
+              properties:
+                year: {type: integer, minimum: 2000, maximum: 2100}
+                rate: {$ref: '#/components/schemas/Decimal'}
+                source: {type: string, minLength: 1, maxLength: 200}
+      responses:
+        '201':
+          description: Tasa guardada
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WithholdingRate'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /transactions:
+    get:
+      parameters:
+        - {name: contract_id, in: query, schema: {type: string, format: uuid}}
+  /transactions/export:
+    get:
+      parameters:
+        - {name: contract_id, in: query, schema: {type: string, format: uuid}}
+components:
+  schemas:
+    ContractStatus: {type: string, enum: [active, overdue, finished]}
+    TransactionType:
+      enum: [PLACEMENT, INTEREST, REDEMPTION]
+    TransactionInput:
+      properties:
+        type:
+          enum: [PLACEMENT, INTEREST, REDEMPTION]
+        contract_id: {type: string, format: uuid}
+        principal: {$ref: '#/components/schemas/Decimal'}
+        interest: {$ref: '#/components/schemas/Decimal'}
+        scheduled_date: {type: string, format: date}
+    Transaction:
+      properties:
+        contract_id: {type: [string, 'null'], format: uuid}
+        contract_alias: {type: [string, 'null']}
+        scheduled_date: {type: [string, 'null'], format: date}
+    Draft:
+      properties:
+        effect:
+          properties:
+            contracts:
+              type: array
+              items:
+                type: object
+                required: [contract_id, alias, currency, principal_before, principal_after, interest, withholding]
+                properties:
+                  contract_id: {type: [string, 'null'], format: uuid, description: Nulo si el contrato es nuevo}
+                  alias: {type: string}
+                  currency: {$ref: '#/components/schemas/Currency'}
+                  principal_before: {$ref: '#/components/schemas/Decimal'}
+                  principal_after: {$ref: '#/components/schemas/Decimal'}
+                  interest: {$ref: '#/components/schemas/Decimal'}
+                  withholding: {$ref: '#/components/schemas/Decimal'}
+    ContractTerms:
+      type: object
+      required: [annual_rate, start_date, payment_dates]
+      additionalProperties: false
+      properties:
+        annual_rate: {$ref: '#/components/schemas/Decimal'}
+        start_date: {type: string, format: date}
+        payment_dates:
+          type: array
+          minItems: 1
+          maxItems: 120
+          uniqueItems: true
+          items: {type: string, format: date}
+          description: En orden; la última es el vencimiento
+        interest_basis: {type: integer, enum: [360, 365], default: 360}
+        withholding_basis: {type: integer, enum: [360, 365], default: 365}
+    ScheduleInput:
+      type: object
+      required: [product, currency, principal, annual_rate, start_date, maturity_date]
+      additionalProperties: false
+      properties:
+        currency: {type: string, enum: [MXN]}
+        opening_date: {type: string, format: date, description: Fecha de corte de un contrato ya iniciado}
+        product: {type: string, enum: [PRLV, CEDE]}
+        principal: {$ref: '#/components/schemas/Decimal'}
+        annual_rate: {$ref: '#/components/schemas/Decimal'}
+        start_date: {type: string, format: date}
+        maturity_date: {type: string, format: date}
+        payment_dates: {type: array, maxItems: 120, items: {type: string, format: date}}
+        interest_basis: {type: integer, enum: [360, 365], default: 360}
+        withholding_basis: {type: integer, enum: [360, 365], default: 365}
+    PaymentInput:
+      type: object
+      required: [type, trade_date]
+      additionalProperties: false
+      description: INTEREST exige interest; REDEMPTION exige principal
+      properties:
+        type: {type: string, enum: [INTEREST, REDEMPTION]}
+        trade_date: {type: string, format: date}
+        scheduled_date: {type: string, format: date}
+        principal: {$ref: '#/components/schemas/Decimal'}
+        interest: {$ref: '#/components/schemas/Decimal'}
+        withholding: {$ref: '#/components/schemas/Decimal'}
+    ContractInput:
+      type: object
+      required: [account_id, product, alias, currency, principal, terms, payments]
+      additionalProperties: false
+      properties:
+        currency: {type: string, enum: [MXN]}
+        account_id: {type: string, format: uuid}
+        product: {type: string, enum: [PRLV, CEDE]}
+        alias: {type: string, minLength: 1, maxLength: 60}
+        last4: {type: string, pattern: '^[A-Za-z0-9]{4}$'}
+        principal: {$ref: '#/components/schemas/Decimal'}
+        opening_date:
+          type: string
+          format: date
+          description: Fecha de corte de un contrato ya iniciado. Sin ella se registra la contratación
+        terms: {$ref: '#/components/schemas/ContractTerms'}
+        payments: {type: array, maxItems: 120, items: {$ref: '#/components/schemas/PaymentInput'}}
+        evidence_ids: {type: array, maxItems: 10, uniqueItems: true, items: {type: string, format: uuid}}
+        note: {type: string, maxLength: 500}
+    Estimate:
+      type: object
+      description: Siempre es un cálculo, nunca un importe pagado
+      required: [gross, withholding, net]
+      properties:
+        gross: {$ref: '#/components/schemas/Decimal'}
+        withholding: {$ref: '#/components/schemas/NullableDecimal'}
+        net: {$ref: '#/components/schemas/NullableDecimal'}
+    ScheduledPayment:
+      type: object
+      required: [scheduled_date, status, is_maturity, principal, estimate, paid]
+      properties:
+        scheduled_date: {type: string, format: date}
+        status: {type: string, enum: [before_opening, paid, cancelled, overdue, expected]}
+        is_maturity: {type: boolean}
+        principal:
+          $ref: '#/components/schemas/Decimal'
+          description: Capital que falta devolver en esa fecha; 0 si solo paga intereses o ya se pagó
+        estimate:
+          oneOf: [{$ref: '#/components/schemas/Estimate'}, {type: 'null'}]
+          description: Nulo antes del corte y en fechas canceladas
+        paid:
+          oneOf: [{$ref: '#/components/schemas/PaidAmounts'}, {type: 'null'}]
+          description: Lo registrado para esa fecha, aunque todavía falte capital por devolver
+    PaidAmounts:
+      type: object
+      required: [paid_on, principal, gross, withholding, net, gross_difference, withholding_difference]
+      properties:
+        paid_on: {type: string, format: date, description: Fecha del último pago de esa fecha programada}
+        principal: {$ref: '#/components/schemas/Decimal'}
+        gross: {$ref: '#/components/schemas/Decimal'}
+        withholding: {$ref: '#/components/schemas/Decimal'}
+        net: {$ref: '#/components/schemas/Decimal'}
+        gross_difference: {$ref: '#/components/schemas/NullableDecimal'}
+        withholding_difference: {$ref: '#/components/schemas/NullableDecimal'}
+    Contract:
+      type: object
+      required: [id, account_id, product, alias, masked_number, currency, status, principal, initial_principal, terms,
+                 maturity_date, history_complete, accrued_interest, missing, schedule]
+      properties:
+        id: {type: string, format: uuid}
+        account_id: {type: string, format: uuid}
+        product: {type: string, enum: [PRLV, CEDE]}
+        alias: {type: string}
+        masked_number: {type: [string, 'null'], examples: ['••••1234']}
+        currency: {$ref: '#/components/schemas/Currency'}
+        status: {$ref: '#/components/schemas/ContractStatus'}
+        principal: {$ref: '#/components/schemas/Decimal'}
+        initial_principal: {$ref: '#/components/schemas/Decimal'}
+        terms: {$ref: '#/components/schemas/ContractTerms'}
+        maturity_date: {type: string, format: date}
+        history_complete: {type: boolean, description: Falso si se registró a partir de una fecha de corte}
+        accrued_interest:
+          $ref: '#/components/schemas/Decimal'
+          description: Bruto estimado; no forma parte del total del portafolio
+        missing: {type: array, items: {type: string}, description: Años sin tasa de retención}
+        schedule: {type: array, items: {$ref: '#/components/schemas/ScheduledPayment'}}
+    PaymentCalendar:
+      type: object
+      required: [from, to, currency, overdue, items, totals, missing]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        currency: {$ref: '#/components/schemas/Currency'}
+        missing: {type: array, items: {type: string}}
+        overdue:
+          type: array
+          description: Todo lo vencido sin registrar a la fecha de hoy, aunque quede fuera del periodo
+          items: {$ref: '#/components/schemas/CalendarItem'}
+        items:
+          type: array
+          description: Fechas del periodo, sin repetir las vencidas ni incluir las canceladas
+          items: {$ref: '#/components/schemas/CalendarItem'}
+        totals:
+          type: object
+          description: Lo que falta cobrar en overdue e items
+          required: [principal, gross, withholding, net]
+          properties:
+            principal: {$ref: '#/components/schemas/Decimal'}
+            gross: {$ref: '#/components/schemas/Decimal'}
+            withholding: {$ref: '#/components/schemas/NullableDecimal'}
+            net: {$ref: '#/components/schemas/NullableDecimal'}
+    CalendarItem:
+      allOf:
+        - {$ref: '#/components/schemas/ScheduledPayment'}
+        - type: object
+          required: [contract_id, alias, product, account_id]
+          properties:
+            contract_id: {type: string, format: uuid}
+            alias: {type: string}
+            product: {type: string, enum: [PRLV, CEDE]}
+            account_id: {type: string, format: uuid}
+    InterestAmounts:
+      type: object
+      required: [gross, withholding, net]
+      properties:
+        gross: {$ref: '#/components/schemas/Decimal'}
+        withholding: {$ref: '#/components/schemas/Decimal'}
+        net: {$ref: '#/components/schemas/Decimal'}
+    Interest:
+      type: object
+      required: [from, to, currency, items, years, total]
+      properties:
+        currency: {$ref: '#/components/schemas/Currency'}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        items:
+          type: array
+          items:
+            allOf:
+              - {$ref: '#/components/schemas/InterestAmounts'}
+              - type: object
+                required: [contract_id, alias, product, year]
+                properties:
+                  contract_id: {type: string, format: uuid}
+                  alias: {type: string}
+                  product: {type: string, enum: [PRLV, CEDE]}
+                  year: {type: integer}
+        years:
+          type: array
+          items:
+            allOf:
+              - {$ref: '#/components/schemas/InterestAmounts'}
+              - {type: object, required: [year], properties: {year: {type: integer}}}
+        total: {$ref: '#/components/schemas/InterestAmounts'}
+    TaxCertificate:
+      type: object
+      required: [id, account_id, year, currency, nominal_interest, withholding, recorded_interest, recorded_withholding,
+                 interest_difference, withholding_difference, history_complete]
+      properties:
+        currency: {$ref: '#/components/schemas/Currency'}
+        id: {type: string, format: uuid}
+        account_id: {type: string, format: uuid}
+        year: {type: integer}
+        nominal_interest: {$ref: '#/components/schemas/Decimal'}
+        withholding: {$ref: '#/components/schemas/Decimal'}
+        recorded_interest: {$ref: '#/components/schemas/Decimal'}
+        recorded_withholding: {$ref: '#/components/schemas/Decimal'}
+        interest_difference: {$ref: '#/components/schemas/Decimal'}
+        withholding_difference: {$ref: '#/components/schemas/Decimal'}
+        history_complete: {type: boolean, description: Falso si algún contrato inició antes de su corte en ese año}
+        evidence_id: {type: [string, 'null'], format: uuid}
+    WithholdingRate:
+      type: object
+      required: [country, year, rate, source, shared]
+      properties:
+        country: {type: string, examples: [MX]}
+        year: {type: integer}
+        rate: {$ref: '#/components/schemas/Decimal'}
+        source: {type: string}
+        shared: {type: boolean, description: Verdadero si viene incluida con la aplicación}
+    Portfolio:
+      required: [securities_mxn, cash_mxn, fixed_income_mxn, contracts]
+      properties:
+        securities_mxn: {$ref: '#/components/schemas/Decimal'}
+        cash_mxn: {$ref: '#/components/schemas/Decimal'}
+        fixed_income_mxn: {$ref: '#/components/schemas/Decimal'}
+        contracts:
+          type: array
+          description: Contratos con capital vigente. Vacío al filtrar por mercado
+          items:
+            type: object
+            required: [contract_id, account_id, product, alias, status, currency, principal, value_mxn,
+                       accrued_interest, maturity_date]
+            properties:
+              currency: {$ref: '#/components/schemas/Currency'}
+              contract_id: {type: string, format: uuid}
+              account_id: {type: string, format: uuid}
+              product: {type: string, enum: [PRLV, CEDE]}
+              alias: {type: string}
+              status: {$ref: '#/components/schemas/ContractStatus'}
+              principal: {$ref: '#/components/schemas/Decimal'}
+              value_mxn: {$ref: '#/components/schemas/Decimal'}
+              accrued_interest: {$ref: '#/components/schemas/Decimal'}
+              maturity_date: {type: string, format: date}
+    ReconciliationInput:
+      properties:
+        contracts:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [contract_id, principal]
+            additionalProperties: false
+            properties:
+              contract_id: {type: string, format: uuid}
+              principal: {$ref: '#/components/schemas/Decimal'}
+        unknown_contracts:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [reference, currency, principal]
+            additionalProperties: false
+            properties:
+              currency: {type: string, enum: [MXN]}
+              reference: {type: string, minLength: 1, maxLength: 60}
+              principal: {$ref: '#/components/schemas/Decimal'}
+    Reconciliation:
+      properties:
+        items:
+          items:
+            properties:
+              kind: {enum: [CONTRACT, CONTRACT_UNKNOWN]}
+              contract_id: {type: [string, 'null'], format: uuid}

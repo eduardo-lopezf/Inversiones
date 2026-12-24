@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { api, asApiError, query, type ApiError, type Portfolio } from '../api/client'
+import { api, asApiError, query, type ApiError, type PaymentCalendar, type Portfolio } from '../api/client'
 import { useCatalog } from '../catalog'
 import ErrorNotice from '../components/ErrorNotice.vue'
 import FormField from '../components/FormField.vue'
 import IncomeCard from '../components/IncomeCard.vue'
+import { CONTRACT_STATUS } from '../contracts'
 import { day, decimal, money, percent, today } from '../format'
 import { MARKET_NAMES, RECONCILIATION_NAMES } from '../ledger'
 
@@ -12,6 +13,7 @@ const { accounts, load, alias } = useCatalog()
 const filters = reactive({ account_id: '', market: '', as_of: '' })
 const data = ref<Portfolio | null>(null)
 const error = ref<ApiError | null>(null)
+const overdue = ref<PaymentCalendar['overdue']>([])
 let latest = 0
 
 const open = computed(() => data.value?.positions.filter((p) => p.quantity !== '0') ?? [])
@@ -36,8 +38,15 @@ async function refreshFix() {
     if (added) await refresh()
   } catch { /* La actualización manual sí explica el error */ }
 }
+/** Lo vencido sin registrar se avisa siempre, sin importar la fecha o los filtros. */
+async function loadOverdue() {
+  try {
+    overdue.value = (await api<PaymentCalendar>('GET', `/payment-calendar${query({ from: today(), to: today() })}`)).overdue
+  } catch (e) { error.value = asApiError(e) }
+}
 onMounted(() => {
   refresh()
+  loadOverdue()
   refreshFix()
   load().catch((e) => (error.value = asApiError(e)))
 })
@@ -70,6 +79,17 @@ onMounted(() => {
       <p>Falta: {{ data.missing.join(', ') }}. El total solo suma lo que se puede valuar.</p>
       <RouterLink to="/catalogo#precios">Capturar precios</RouterLink>
     </div>
+    <div v-if="overdue.length" class="notice warn">
+      <strong>Pagos vencidos sin registrar</strong>
+      <ul>
+        <li v-for="i in overdue.slice(0, 5)" :key="i.contract_id + i.scheduled_date">
+          {{ i.alias }}: {{ i.is_maturity ? 'vencimiento' : 'interés' }} del {{ day(i.scheduled_date) }}
+        </li>
+        <li v-if="overdue.length > 5">Y {{ overdue.length - 5 }} más</li>
+      </ul>
+      <p>No se dan por cobrados hasta que los registres.</p>
+      <RouterLink to="/intereses">Ver pagos vencidos</RouterLink>
+    </div>
     <div v-if="unreconciled.length" class="notice warn">
       <strong>Cuentas sin conciliar</strong>
       <ul>
@@ -77,16 +97,23 @@ onMounted(() => {
           {{ r.alias }}: {{ RECONCILIATION_NAMES[r.status].toLowerCase() }}<template v-if="r.as_of"> al {{ day(r.as_of) }}</template>
         </li>
       </ul>
-      <RouterLink to="/conciliar">Conciliar con Bancanet</RouterLink>
+      <RouterLink to="/conciliar">Conciliar tus cuentas</RouterLink>
     </div>
-    <p v-for="r in reconciled" :key="r.account_id" class="muted">{{ r.alias }} cuadra con Bancanet al {{ day(r.as_of!) }}.</p>
-    <p v-if="!data.includes_cash" class="muted">Al filtrar por mercado no se incluye el efectivo.</p>
+    <p v-for="r in reconciled" :key="r.account_id" class="muted">{{ r.alias }} cuadra con lo que capturaste al {{ day(r.as_of!) }}.</p>
+    <p v-if="!data.includes_cash" class="muted">Al filtrar por mercado no se incluyen el efectivo ni la renta fija.</p>
 
-    <dl v-if="data.positions.length || data.cash.length" class="card grid figures">
+    <dl v-if="data.positions.length || data.cash.length || data.contracts.length" class="card grid figures">
       <div><dt>{{ data.complete ? 'Valor total' : 'Valor parcial' }}</dt><dd>{{ money(data.total_mxn, 'MXN') }}</dd></div>
-      <div><dt>Costo de tus ETF</dt><dd>{{ money(data.cost_mxn, 'MXN') }}</dd></div>
-      <div><dt>Ganancia no realizada</dt><dd>{{ money(data.unrealized_gain_mxn, 'MXN') }}</dd></div>
-      <div><dt>Rendimiento</dt><dd>{{ percent(data.unrealized_return_pct) }}</dd></div>
+      <template v-if="data.includes_cash">
+        <div><dt>En ETF</dt><dd>{{ money(data.securities_mxn, 'MXN') }}</dd></div>
+        <div><dt>En renta fija</dt><dd>{{ money(data.fixed_income_mxn, 'MXN') }}</dd></div>
+        <div><dt>En efectivo</dt><dd>{{ money(data.cash_mxn, 'MXN') }}</dd></div>
+      </template>
+      <template v-if="data.positions.length">
+        <div><dt>Costo de tus ETF</dt><dd>{{ money(data.cost_mxn, 'MXN') }}</dd></div>
+        <div><dt>Ganancia no realizada</dt><dd>{{ money(data.unrealized_gain_mxn, 'MXN') }}</dd></div>
+        <div><dt>Rendimiento</dt><dd>{{ percent(data.unrealized_return_pct) }}</dd></div>
+      </template>
       <div v-if="data.fx">
         <dt>MXN por USD</dt>
         <dd>{{ decimal(data.fx.value) }}</dd>
@@ -167,6 +194,30 @@ onMounted(() => {
       </table>
     </section>
 
+    <section v-if="data.contracts.length" class="card scroll" aria-labelledby="contracts-title">
+      <h2 id="contracts-title">Renta fija al {{ day(data.as_of) }}</h2>
+      <table>
+        <thead>
+          <tr><th>Contrato</th><th>Cuenta</th><th>Estado</th><th>Vencimiento</th><th class="number">Capital</th>
+            <th class="number">Interés devengado estimado</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="c in data.contracts" :key="c.contract_id">
+            <th scope="row">
+              <RouterLink :to="{ path: '/contratos', query: { contrato: c.contract_id } }">{{ c.alias }}</RouterLink>
+              <small class="muted block">{{ c.product }}</small>
+            </th>
+            <td>{{ alias(c.account_id) }}</td>
+            <td :class="{ warn: c.status === 'overdue' }">{{ CONTRACT_STATUS[c.status] }}</td>
+            <td class="nowrap">{{ day(c.maturity_date) }}</td>
+            <td class="number">{{ money(c.principal, c.currency) }}</td>
+            <td class="number muted">{{ money(c.accrued_interest, c.currency) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="muted">El interés devengado es bruto y todavía no lo cobras: no se suma al total.</p>
+    </section>
+
     <section v-if="data.cash.length" class="card scroll" aria-labelledby="cash-title">
       <h2 id="cash-title">Efectivo</h2>
       <table>
@@ -198,7 +249,7 @@ onMounted(() => {
 
     <IncomeCard v-if="data.positions.length" />
 
-    <p v-if="!data.positions.length && !data.cash.length" class="card">
+    <p v-if="!data.positions.length && !data.cash.length && !data.contracts.length" class="card">
       Aún no hay movimientos. Agrega tu <RouterLink to="/catalogo">cuenta y tus ETF</RouterLink> y
       <RouterLink to="/capturar">captura el saldo inicial</RouterLink>.
     </p>

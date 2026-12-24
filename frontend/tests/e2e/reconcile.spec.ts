@@ -40,7 +40,7 @@ test('conciliar, encontrar el dividendo faltante y cuadrar', async ({ page }) =>
 
   await page.getByRole('link', { name: 'Portafolio' }).click()
   await expect(page.getByText(`${ACCOUNT}: nunca conciliada`)).toBeVisible()
-  await page.getByRole('link', { name: 'Conciliar con Bancanet' }).click()
+  await page.getByRole('link', { name: 'Conciliar tus cuentas' }).click()
   await field(page, 'Cuenta').selectOption({ label: ACCOUNT })
   await field(page, 'Saldos a la fecha').fill('2026-01-09')
   await field(page, 'CONC (SIC)').fill('24')
@@ -54,6 +54,7 @@ test('conciliar, encontrar el dividendo faltante y cuadrar', async ({ page }) =>
 
   const result = page.getByRole('region', { name: `Conciliación de ${ACCOUNT}` })
   await expect(result.getByText('Con diferencias')).toBeVisible()
+  await expect(result.getByRole('columnheader', { name: 'Bancanet' })).toBeVisible()
   await expectRow(page, 'CONC (SIC)', '24', '24', '0', '')
   await expectRow(page, 'Efectivo total MXN', '5,805.10 MXN', '5,787.10 MXN', '18.00 MXN', 'Registrar movimiento')
   const download = page.waitForEvent('download')
@@ -73,7 +74,7 @@ test('conciliar, encontrar el dividendo faltante y cuadrar', async ({ page }) =>
   await expectRow(page, 'Efectivo total MXN', '5,805.10 MXN', '5,805.10 MXN', '0.00 MXN', '')
 
   await page.getByRole('link', { name: 'Portafolio' }).click()
-  await expect(page.getByText(`${ACCOUNT} cuadra con Bancanet al 09 ene 2026`)).toBeVisible()
+  await expect(page.getByText(`${ACCOUNT} cuadra con lo que capturaste al 09 ene 2026`)).toBeVisible()
 
   // Un movimiento anterior a la conciliación la deja por revisar
   await page.getByRole('link', { name: 'Capturar', exact: true }).click()

@@ -14,8 +14,8 @@ UNTRUSTED = (
 # Datos internos o de evidencias que no hacen falta para responder
 PRIVATE = {"evidence_id", "evidence_ids"}
 STATUS = {
-    "never": "nunca se ha(n) conciliado con Bancanet",
-    "differences": "tiene(n) diferencias con Bancanet",
+    "never": "nunca se ha(n) conciliado con la institución",
+    "differences": "tiene(n) diferencias con la institución",
     "needs_review": "tiene(n) una conciliación por revisar",
 }
 
@@ -40,6 +40,35 @@ def account_warnings(statuses: Iterable[str]) -> list[str]:
     return [f"{counts[status]} cuenta(s) {text}." for status, text in STATUS.items() if counts[status]]
 
 
+def _missing_rates(years: Iterable[str]) -> list[str]:
+    if found := sorted(set(years)):
+        return [f"Falta la tasa de retención de {', '.join(found)}: sin ella no hay retención ni neto estimados."]
+    return []
+
+
+def record_warnings(contracts: list[dict[str, Any]]) -> list[str]:
+    """Lo que falta en el registro de los contratos."""
+    warnings = []
+    overdue = sum(1 for c in contracts if any(i["status"] == "overdue" for i in c["schedule"]))
+    if overdue:
+        warnings.append(f"{overdue} contrato(s) tiene(n) pagos vencidos sin registrar. No los des por cobrados.")
+    incomplete = sum(1 for c in contracts if not c["history_complete"])
+    if incomplete:
+        warnings.append(f"{incomplete} contrato(s) tiene(n) historial incompleto: faltan pagos previos a su registro.")
+    return warnings
+
+
+def contract_warnings(contracts: list[dict[str, Any]]) -> list[str]:
+    return record_warnings(contracts) + _missing_rates(year for c in contracts for year in c["missing"])
+
+
+def calendar_warnings(calendar: dict[str, Any]) -> list[str]:
+    warnings = []
+    if overdue := len(calendar["overdue"]):
+        warnings.append(f"{overdue} pago(s) vencido(s) sin registrar, en data.overdue. No los des por cobrados.")
+    return warnings + _missing_rates(calendar["missing"])
+
+
 def portfolio_warnings(portfolio: dict[str, Any]) -> list[str]:
     warnings = []
     if not portfolio["complete"]:
@@ -50,5 +79,8 @@ def portfolio_warnings(portfolio: dict[str, Any]) -> list[str]:
     if portfolio["fx"] and portfolio["fx"]["stale"]:
         warnings.append("El tipo de cambio tiene más de 7 días.")
     if not portfolio["includes_cash"]:
-        warnings.append("El total no incluye efectivo porque se filtró por mercado.")
+        warnings.append("El total no incluye efectivo ni renta fija porque se filtró por mercado.")
+    matured = sum(1 for c in portfolio["contracts"] if c["status"] == "overdue")
+    if matured:
+        warnings.append(f"{matured} contrato(s) vencido(s): falta registrar la devolución de su capital.")
     return warnings + account_warnings(a["status"] for a in portfolio["reconciliation"])

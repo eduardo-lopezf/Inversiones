@@ -4,7 +4,8 @@ import { today, toPlain } from './format'
 
 export const TYPE_NAMES: Record<TransactionType, string> = {
   OPENING: 'Saldo inicial', BUY: 'Compra', SELL: 'Venta', DIVIDEND: 'Dividendo', FEE: 'Comisión', TAX: 'Impuesto',
-  DEPOSIT: 'Depósito', WITHDRAWAL: 'Retiro', FX_CONVERSION: 'Cambio de divisa', SPLIT: 'Split', REVERSAL: 'Reversa',
+  DEPOSIT: 'Depósito', WITHDRAWAL: 'Retiro', FX_CONVERSION: 'Cambio de divisa', SPLIT: 'Split', PLACEMENT: 'Contratación',
+  INTEREST: 'Interés', REDEMPTION: 'Devolución de capital', REVERSAL: 'Reversa',
 }
 export const MARKET_NAMES = { SIC: 'SIC', BMV: 'BMV', US: 'EE. UU.' }
 
@@ -15,7 +16,7 @@ export const RECONCILIATION_NAMES: Record<ReconciliationStatus, string> = {
 const EMPTY = {
   account_id: '', trade_date: '', settlement_date: '', listing_id: '', quantity: '', unit_price: '', opening_cost: '',
   currency: '', amount: '', to_currency: '', to_amount: '', fee: '', vat: '', withholding: '',
-  fx_to_base: '', fx_date: '', fx_source: '', split_from: '', split_to: '', note: '',
+  fx_to_base: '', fx_date: '', fx_source: '', split_from: '', split_to: '', contract_id: '', principal: '', interest: '', scheduled_date: '', note: '',
 }
 export type Field = keyof typeof EMPTY
 export type Form = Record<Field, string> & { type: CapturedType }
@@ -33,13 +34,29 @@ const FIELDS: Record<CapturedType, Field[]> = {
   WITHDRAWAL: ['settlement_date', 'amount', 'currency'],
   FX_CONVERSION: ['settlement_date', 'amount', 'currency', 'to_amount', 'to_currency', 'fee'],
   SPLIT: ['listing_id', 'split_from', 'split_to'],
+  PLACEMENT: ['contract_id', 'principal'],
+  INTEREST: ['contract_id', 'interest', 'withholding', 'scheduled_date'],
+  REDEMPTION: ['contract_id', 'principal', 'interest', 'withholding', 'scheduled_date'],
 }
 const NUMBERS = new Set<Field>([
   'quantity', 'unit_price', 'opening_cost', 'amount', 'to_amount', 'fee', 'vat', 'withholding', 'fx_to_base',
-  'split_from', 'split_to',
+  'split_from', 'split_to', 'principal', 'interest',
 ])
 
+/** Los contratos se registran en su pantalla; aquí solo se corrigen sus movimientos. */
+export function typesFor(original: Transaction | null): [CapturedType, string][] {
+  const allowed = (type: TransactionType) => {
+    if (type === 'REVERSAL') return false
+    const isPayment = type === 'INTEREST' || type === 'REDEMPTION'
+    if (!original?.contract_id) return !isPayment && type !== 'PLACEMENT'
+    return original.type === 'INTEREST' || original.type === 'REDEMPTION' ? isPayment : type === original.type
+  }
+  return (Object.entries(TYPE_NAMES) as [TransactionType, string][])
+    .filter((entry): entry is [CapturedType, string] => allowed(entry[0]))
+}
+
 export function visibleFields(form: Form, listingCurrency: string | undefined): Field[] {
+  if (form.type === 'OPENING' && form.contract_id) return FIELDS.PLACEMENT
   const priced = form.type === 'BUY' || form.type === 'SELL' || (form.type === 'OPENING' && form.opening_cost !== '')
   const rate: Field[] = listingCurrency === 'USD' && priced ? ['fx_to_base', 'fx_date', 'fx_source'] : []
   return [...FIELDS[form.type], ...rate]
@@ -79,6 +96,7 @@ export function toForm(t: Transaction): Form {
     ? find(mainCategory)
     : cash.find((leg) => !['fee', 'vat', 'withholding'].includes(leg.category))
   const charge = (category: string) => (category === mainCategory ? '' : absolute(find(category)?.amount))
+  const contract = t.legs.find((leg) => leg.kind === 'CONTRACT')
   const trade = t.type === 'BUY' || t.type === 'SELL'
   const target = t.type === 'FX_CONVERSION' ? cash[1] : undefined
   const quantity = trade || t.type === 'OPENING' ? absolute(security?.quantity) : ''
@@ -89,10 +107,12 @@ export function toForm(t: Transaction): Form {
     listing_id: security?.listing_id ?? '', quantity,
     unit_price: trade && main?.amount ? unitPrice(absolute(main.amount), quantity) : '',
     opening_cost: security?.cost_amount ?? '',
-    currency: main?.currency ?? 'MXN', amount: trade ? '' : absolute(main?.amount),
+    currency: main?.currency ?? 'MXN', amount: trade || t.contract_id ? '' : absolute(main?.amount),
     to_currency: target?.currency ?? '', to_amount: target?.amount ?? '',
     fee: charge('fee'), vat: charge('vat'), withholding: charge('withholding'),
     fx_to_base: t.fx_to_base ?? '', fx_date: t.fx_date ?? '', fx_source: t.fx_source ?? '',
-    split_from: t.split_from ?? '', split_to: t.split_to ?? '', note: t.note ?? '',
+    split_from: t.split_from ?? '', split_to: t.split_to ?? '', contract_id: t.contract_id ?? '',
+    principal: absolute(contract?.amount), interest: t.contract_id ? absolute(find('income')?.amount) : '',
+    scheduled_date: t.scheduled_date ?? '', note: t.note ?? '',
   }
 }

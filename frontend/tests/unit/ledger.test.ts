@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Leg, Transaction } from '../../src/api/client'
-import { buildInput, emptyForm, visibleFields, toForm } from '../../src/ledger'
+import { buildInput, emptyForm, visibleFields, toForm, typesFor } from '../../src/ledger'
 
 const leg = (data: Partial<Leg>): Leg => ({
   kind: 'CASH', category: 'principal', listing_id: null, market: null, ticker: null, quantity: null,
@@ -9,7 +9,7 @@ const leg = (data: Partial<Leg>): Leg => ({
 const movement = (data: Partial<Transaction>): Transaction => ({
   id: 't', account_id: 'a', type: 'BUY', trade_date: '2026-01-05', settlement_date: '2026-01-07', legs: [],
   fx_to_base: null, fx_date: null, fx_source: null, split_from: null, split_to: null, reverses_id: null,
-  reversed_by_id: null, replaces_id: null, evidence_ids: [], source: 'manual', note: null, recorded_at: '', ...data,
+  reversed_by_id: null, replaces_id: null, contract_id: null, contract_alias: null, scheduled_date: null, evidence_ids: [], source: 'manual', note: null, recorded_at: '', ...data,
 })
 
 describe('campos por tipo', () => {
@@ -65,5 +65,31 @@ describe('toForm', () => {
     const form = toForm(movement({ type: 'OPENING', legs: [
       leg({ kind: 'SECURITY', category: 'opening', listing_id: 'l', quantity: '3' }) ] }))
     expect(form).toMatchObject({ quantity: '3', opening_cost: '', amount: '' })
+  })
+})
+
+describe('movimientos de contratos', () => {
+  const payment = movement({ type: 'REDEMPTION', trade_date: '2026-04-16', settlement_date: '2026-04-16',
+    contract_id: 'c', scheduled_date: '2026-04-16', legs: [
+      leg({ kind: 'CONTRACT', currency: 'MXN', amount: '-100000' }), leg({ currency: 'MXN', amount: '100000' }),
+      leg({ category: 'income', currency: 'MXN', amount: '2527.78' }),
+      leg({ category: 'withholding', currency: 'MXN', amount: '-224.38' }),
+    ] })
+
+  it('corregir sin cambios envía los mismos datos', () => {
+    expect(buildInput(toForm(payment), undefined)).toEqual({
+      account_id: 'a', type: 'REDEMPTION', trade_date: '2026-04-16', contract_id: 'c', principal: '100000',
+      interest: '2527.78', withholding: '224.38', scheduled_date: '2026-04-16' })
+  })
+  it('un corte con contrato no pide efectivo ni ETF', () => {
+    const form = toForm(movement({ type: 'OPENING', settlement_date: '2026-01-05', contract_id: 'c', legs: [
+      leg({ kind: 'CONTRACT', category: 'opening', currency: 'MXN', amount: '700' })] }))
+    expect(buildInput(form, undefined)).toEqual(
+      { account_id: 'a', type: 'OPENING', trade_date: '2026-01-05', contract_id: 'c', principal: '700' })
+  })
+  it('solo ofrece los tipos que corresponden', () => {
+    expect(typesFor(null).map(([type]) => type)).not.toContain('PLACEMENT')
+    expect(typesFor(payment).map(([type]) => type)).toEqual(['INTEREST', 'REDEMPTION'])
+    expect(typesFor(movement({ type: 'PLACEMENT', contract_id: 'c' })).map(([type]) => type)).toEqual(['PLACEMENT'])
   })
 })

@@ -1,6 +1,10 @@
 import { computed, ref } from 'vue'
 import { api, type Account, type Instrument, type Listing } from './api/client'
 
+export const INSTITUTION_NAMES: Record<string, string> = { BANAMEX: 'Banamex', BIM: 'BIM' }
+/** Dónde ves tus saldos en cada institución. */
+export const STATEMENT_NAMES: Record<string, string> = { BANAMEX: 'Bancanet', BIM: 'BIM' }
+
 export type ListedInstrument = Listing & { name: string }
 
 /** Cuentas y ETF que necesitan varias pantallas. */
@@ -18,5 +22,7 @@ export function useCatalog() {
     loaded.value = true
   }
   const alias = (id: string) => accounts.value.find((a) => a.id === id)?.alias ?? ''
-  return { accounts, instruments, listings, loaded, load, alias }
+  const statement = (id: string) =>
+    STATEMENT_NAMES[accounts.value.find((a) => a.id === id)?.institution_code ?? ''] ?? 'Institución'
+  return { accounts, instruments, listings, loaded, load, alias, statement }
 }

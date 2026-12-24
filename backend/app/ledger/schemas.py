@@ -8,13 +8,14 @@ from app.core.decimals import Amount, Dec
 
 Currency = Literal["MXN", "USD"]
 CapturedType = Literal[
-    "OPENING", "BUY", "SELL", "DIVIDEND", "FEE", "TAX", "DEPOSIT", "WITHDRAWAL", "FX_CONVERSION", "SPLIT"
+    "OPENING", "BUY", "SELL", "DIVIDEND", "FEE", "TAX", "DEPOSIT", "WITHDRAWAL", "FX_CONVERSION", "SPLIT",
+    "PLACEMENT", "INTEREST", "REDEMPTION",
 ]
 TransactionType = CapturedType | Literal["REVERSAL"]
 Market = Literal["SIC", "BMV", "US"]
 
 
-def _unique(ids: list[uuid.UUID]) -> list[uuid.UUID]:
+def unique_ids(ids: list[uuid.UUID]) -> list[uuid.UUID]:
     if len(set(ids)) < len(ids):
         raise ValueError("Hay una evidencia repetida")
     return ids
@@ -61,7 +62,11 @@ class TransactionInput(BaseModel):
     to_amount: Amount | None = None
     split_from: Dec | None = None
     split_to: Dec | None = None
-    evidence_ids: Annotated[list[uuid.UUID], Field(max_length=10), AfterValidator(_unique)] | None = None
+    contract_id: uuid.UUID | None = None
+    principal: Amount | None = None
+    interest: Amount | None = None
+    scheduled_date: date | None = None
+    evidence_ids: Annotated[list[uuid.UUID], Field(max_length=10), AfterValidator(unique_ids)] | None = None
     note: Annotated[str, StringConstraints(max_length=500)] | None = None
 
 
@@ -112,6 +117,9 @@ class TransactionOut(BaseModel):
     fx_source: str | None
     split_from: Dec | None
     split_to: Dec | None
+    contract_id: uuid.UUID | None
+    contract_alias: str | None
+    scheduled_date: date | None
     legs: list[LegOut]
     reverses_id: uuid.UUID | None
     reversed_by_id: uuid.UUID | None

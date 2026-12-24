@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.catalog.models import Listing
 from app.core.errors import invalid
 from app.evidence.models import TransactionEvidence
+from app.fixed_income.terms import current
 from app.ledger.entries import Entry, Leg
 from app.ledger.models import Transaction, TransactionLeg
 from app.ledger.schemas import LegOut, TransactionOut
@@ -28,6 +29,7 @@ class Filters:
     listing_id: uuid.UUID | None = None
     market: str | None = None
     type: str | None = None
+    contract_id: uuid.UUID | None = None
 
 
 def to_entry(row: Transaction) -> Entry:
@@ -39,7 +41,7 @@ def to_entry(row: Transaction) -> Entry:
         account_id=row.account_id, type=row.type, trade_date=row.trade_date, settlement_date=row.settlement_date,
         legs=legs, fx_to_base=row.fx_to_base, fx_date=row.fx_date, fx_source=row.fx_source,
         split_from=row.split_from, split_to=row.split_to, reverses_id=row.reverses_id, note=row.note,
-        id=row.id, sequence=row.sequence,
+        contract_id=row.contract_id, scheduled_date=row.scheduled_date, id=row.id, sequence=row.sequence,
     )
 
 
@@ -64,7 +66,7 @@ def load_entries(
         legs[transaction_id].append(Leg(*leg))
     query = select(
         t.id, t.account_id, t.type, t.trade_date, t.settlement_date, t.fx_to_base, t.fx_date, t.fx_source,
-        t.split_from, t.split_to, t.reverses_id, t.note, t.sequence,
+        t.split_from, t.split_to, t.reverses_id, t.note, t.contract_id, t.scheduled_date, t.sequence,
     ).where(*where)
     return [Entry(legs=tuple(legs[row.id]), **row._mapping) for row in db.execute(query)]
 
@@ -81,6 +83,8 @@ def _filtered(filters: Filters) -> Select:
         query = query.where(Transaction.trade_date >= filters.date_from)
     if filters.date_to:
         query = query.where(Transaction.trade_date <= filters.date_to)
+    if filters.contract_id:
+        query = query.where(Transaction.contract_id == filters.contract_id)
     if filters.type:
         query = query.where(Transaction.type == filters.type)
     listing = []
@@ -128,11 +132,13 @@ def present(db: Session, rows: Iterable[Transaction]) -> list[TransactionOut]:
     links = select(TransactionEvidence.transaction_id, TransactionEvidence.evidence_id)
     for transaction_id, evidence_id in db.execute(links.where(TransactionEvidence.transaction_id.in_(ids))):
         evidence[transaction_id].append(evidence_id)
+    contracts = current(db, {r.contract_id for r in rows if r.contract_id})
     return [
         TransactionOut(
             id=r.id, account_id=r.account_id, type=r.type, trade_date=r.trade_date, settlement_date=r.settlement_date,
             fx_to_base=r.fx_to_base, fx_date=r.fx_date, fx_source=r.fx_source,
-            split_from=r.split_from, split_to=r.split_to,
+            split_from=r.split_from, split_to=r.split_to, contract_id=r.contract_id,
+            contract_alias=contracts[r.contract_id].alias if r.contract_id else None, scheduled_date=r.scheduled_date,
             legs=[
                 LegOut(
                     kind=leg.kind, category=leg.category, listing_id=leg.listing_id,

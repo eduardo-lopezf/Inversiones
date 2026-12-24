@@ -1,10 +1,11 @@
 import { expect, type Page } from '@playwright/test'
+import { day } from '../../src/format'
 
 export const field = (page: Page, label: string | RegExp) =>
   typeof label === 'string' ? page.getByLabel(label, { exact: true }) : page.getByLabel(label)
 
 /** Cada recorrido tiene su usuario, y por lo tanto su propio espacio. scripts/test.sh los crea. */
-export const email = (user: 'registro' | 'conciliacion' | 'valuacion' | 'tokens' | 'volumen') => `${user}@${process.env.E2E_DOMAIN}`
+export const email = (user: 'registro' | 'conciliacion' | 'valuacion' | 'tokens' | 'volumen' | 'contratos' | 'contratos-conciliacion' | 'intereses') => `${user}@${process.env.E2E_DOMAIN}`
 
 export async function login(page: Page, user: Parameters<typeof email>[0]) {
   await page.goto('/entrar')
@@ -22,6 +23,8 @@ export async function fill(page: Page, type: string, date: string, values: Recor
     if (label === 'Cuenta' || label.startsWith('ETF')) await control.selectOption({ label: value })
     else await control.fill(value)
   }
+  // Con una sola cuenta, la pantalla la elige al terminar de cargar
+  await expect(field(page, 'Cuenta')).not.toHaveValue('')
   await page.getByRole('button', { name: 'Ver efecto' }).click()
 }
 
@@ -33,6 +36,45 @@ export async function expectRow(page: Page, name: string, ...cells: (string | Re
 export async function confirm(page: Page) {
   await page.getByRole('button', { name: 'Confirmar' }).click()
   await expect(page.getByRole('status')).toContainText('en el libro')
+}
+
+/** Abre un contrato nuevo y calcula sus pagos. */
+export async function conditions(page: Page, values: Record<string, string>) {
+  await page.getByRole('button', { name: 'Registrar contrato' }).click()
+  for (const [label, value] of Object.entries(values)) {
+    if (label === 'Producto') await field(page, label).selectOption(value)
+    else await field(page, label).fill(value)
+  }
+  await page.getByRole('button', { name: 'Calcular pagos' }).click()
+}
+export const paid = (page: Page, date: string) => field(page, `Pagado el ${day(date)}`)
+
+/** Cuenta de BIM con el PRLV cobrado y el CEDE de specs/002-renta-fija-bim/quickstart.md. */
+export async function referenceCase(page: Page, cedePayments: string[]) {
+  await page.getByRole('link', { name: 'Cuentas y ETF' }).click()
+  await field(page, 'Institución').selectOption('BIM')
+  await field(page, 'Nombre').fill('BIM demo')
+  await page.getByRole('button', { name: 'Agregar cuenta' }).click()
+  await expect(page.getByText('BIM demo')).toBeVisible()
+  await page.getByRole('link', { name: 'Capturar', exact: true }).click()
+  await fill(page, 'Depósito', '2026-01-15', { Importe: '250000' })
+  await confirm(page)
+
+  await page.getByRole('link', { name: 'Contratos' }).click()
+  await conditions(page, {
+    Producto: 'PRLV', 'Nombre del contrato': 'PRLV enero', 'Capital (MXN)': '100000', 'Tasa anual bruta (%)': '10',
+    'Fecha de inicio': '2026-01-15', 'Fecha de vencimiento': '2026-04-16',
+  })
+  await paid(page, '2026-04-16').check()
+  await page.getByRole('button', { name: 'Ver efecto' }).click()
+  await confirm(page)
+  await conditions(page, {
+    Producto: 'CEDE', 'Nombre del contrato': 'CEDE enero', 'Capital (MXN)': '120000', 'Tasa anual bruta (%)': '9',
+    'Fecha de inicio': '2026-01-15', 'Fecha de vencimiento': '2027-01-15',
+  })
+  for (const date of cedePayments) await paid(page, date).check()
+  await page.getByRole('button', { name: 'Ver efecto' }).click()
+  await confirm(page)
 }
 
 /** Reúne errores de la página, de Vue y bloqueos de la política de contenido. */

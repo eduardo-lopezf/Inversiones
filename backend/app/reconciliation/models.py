@@ -34,6 +34,9 @@ class ReconciliationItem(Base):
     position: Mapped[int]
     kind: Mapped[str]
     listing_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("listing.id"))
+    contract_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contract.id"))
+    # Cómo aparece en el estado de cuenta un contrato que no está registrado
+    reference: Mapped[str | None]
     currency: Mapped[str | None]
     observed: Mapped[Decimal | None] = mapped_column(Money)
     calculated: Mapped[Decimal] = mapped_column(Money)

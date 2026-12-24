@@ -29,6 +29,21 @@ const accepted = ref(false)
               <td class="number">{{ money(p.cost_after, p.currency) }}</td>
             </tr>
           </template>
+          <template v-for="c in draft.effect.contracts" :key="c.contract_id ?? 'nuevo'">
+            <tr>
+              <th scope="row">Capital de {{ c.alias }}</th>
+              <td class="number">{{ money(c.principal_before, c.currency) }}</td>
+              <td class="number">{{ money(c.principal_after, c.currency) }}</td>
+            </tr>
+            <tr v-if="c.interest !== '0' || c.withholding !== '0'">
+              <th scope="row">Pagos de {{ c.alias }}</th>
+              <td class="number">—</td>
+              <td class="number">
+                {{ money(c.interest, c.currency) }} de interés
+                <small class="muted block">{{ money(c.withholding, c.currency) }} de retención</small>
+              </td>
+            </tr>
+          </template>
           <tr v-for="c in draft.effect.cash" :key="c.currency">
             <th scope="row">Efectivo {{ c.currency }}</th>
             <td class="number">{{ money(c.total_before, c.currency) }}</td>
@@ -41,8 +56,8 @@ const accepted = ref(false)
       <li v-for="w in draft.warnings" :key="w">{{ w }}</li>
     </ul>
     <div v-if="draft.possible_duplicates.length" class="notice warn">
-      <strong>Posible duplicado: ya registraste un movimiento igual</strong>
-      <label class="check"><input v-model="accepted" type="checkbox" /> Ocurrió dos veces, registrarlo también</label>
+      <strong>Posible duplicado: ya registraste algo igual o para la misma fecha</strong>
+      <label class="check"><input v-model="accepted" type="checkbox" /> No está repetido, registrarlo también</label>
     </div>
     <div class="actions">
       <button
