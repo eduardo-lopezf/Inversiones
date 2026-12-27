@@ -1,6 +1,9 @@
-"""Alta del usuario inicial. Usa el rol de migraciones; la API no puede crear usuarios.
+"""Lo que solo se puede hacer desde esta Mac.
 
 Uso: python -m app.identity.cli create-user --email correo  (la contraseña llega por la entrada estándar)
+     Da de alta al usuario inicial con el rol de migraciones; la API no puede crear usuarios.
+     python -m app.identity.cli reset-second-factor --email correo
+     Anula el segundo factor y activa el paro. Corre en el contenedor de la aplicación, con su mismo rol.
 """
 
 import argparse
@@ -11,6 +14,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.core.database import database_url, set_workspace
+from app.identity import second_factor
 from app.identity.models import Membership, User, Workspace
 from app.identity.service import MIN_PASSWORD, hasher, normalize_email
 
@@ -45,8 +49,13 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("create-user").add_argument("--email", required=True)
+    commands.add_parser("reset-second-factor").add_argument("--email", required=True)
     args = parser.parse_args()
     try:
+        if args.command == "reset-second-factor":
+            second_factor.reset(args.email)
+            print("Segundo factor anulado y paro activado")
+            return 0
         create_user(args.email, sys.stdin.readline().rstrip("\r\n"))
     except ValueError as error:
         print(error, file=sys.stderr)

@@ -7,7 +7,13 @@ from sqlalchemy.exc import DBAPIError
 from app.core.database import workspace_tx
 from tests.contracts_api import bim_account, prlv, record_contract
 from tests.ledger_api import create_account, create_listing, record
+from tests.trading_api import Phone
 
+TRADING = [
+    "trading_control", "trading_limits", "trading_limits_listing", "trading_fees", "sale_tax_rate", "investment_rules",
+    "investment_target", "order_proposal", "trade_order", "trading_request", "order_terms", "order_approval",
+    "order_event", "practice_fill",
+]
 CHANGES = [
     "UPDATE transaction SET note = 'x'", "DELETE FROM transaction",
     "UPDATE transaction_leg SET amount = 1", "DELETE FROM transaction_leg",
@@ -15,6 +21,9 @@ CHANGES = [
     "UPDATE contract_terms SET annual_rate = 1", "DELETE FROM contract_terms",
     "UPDATE tax_certificate SET withholding = 0", "DELETE FROM tax_certificate",
     "UPDATE withholding_rate SET rate = 0", "DELETE FROM withholding_rate",
+    "UPDATE transaction SET order_id = NULL",
+    *(f"UPDATE {table} SET workspace_id = workspace_id" for table in TRADING),
+    *(f"DELETE FROM {table}" for table in TRADING),
 ]
 
 
@@ -70,3 +79,24 @@ def test_a_movement_cannot_use_a_contract_of_another_account_or_workspace(ws, ot
     for contract, type_ in ((None, "PLACEMENT"), (own, "DEPOSIT")):
         with pytest.raises(DBAPIError, match="check constraint"):
             attempt(contract, type_=type_)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    ["UPDATE second_factor SET nonce = nonce", "UPDATE second_factor SET key_id = 'x'", "DELETE FROM second_factor",
+     "UPDATE second_factor SET created_at = now()", "UPDATE recovery_code SET code_hash = 'x'",
+     "DELETE FROM recovery_code", "UPDATE api_token SET can_prepare = true"],
+)
+def test_the_app_role_only_changes_the_progress_of_a_second_factor(ws, sql):
+    with pytest.raises(DBAPIError, match="permission denied"), workspace_tx(ws.id) as db:
+        db.execute(text(sql))
+
+
+def test_a_second_factor_cannot_go_back(ws):
+    phone = Phone(ws)
+    for change in ("last_step = 0", "status = 'pending'"):
+        with pytest.raises(DBAPIError, match="no puede volver atrás"), workspace_tx(ws.id) as db:
+            db.execute(text(f"UPDATE second_factor SET {change} WHERE status = 'active'"))
+    phone.activate()
+    with pytest.raises(DBAPIError, match="no puede volver atrás"), workspace_tx(ws.id) as db:
+        db.execute(text("UPDATE second_factor SET status = 'pending' WHERE status = 'replaced'"))

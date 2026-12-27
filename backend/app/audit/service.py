@@ -19,6 +19,14 @@ def record(db: Session, ctx: Context, action: str, target: uuid.UUID | None = No
     )
 
 
+def record_system(db: Session, workspace_id: uuid.UUID, action: str) -> None:
+    """Lo que hace un comando local, sin una sesión."""
+    db.execute(
+        insert(AuditEvent).values(
+            id=uuid.uuid4(), workspace_id=workspace_id, actor_type="system", action=action, outcome="ok")
+    )
+
+
 def record_failed_login(db: Session) -> None:
     db.execute(
         insert(AuditEvent).values(id=uuid.uuid4(), actor_type="system", action="session.login", outcome="denied")

@@ -101,6 +101,21 @@ def login(email: str, password: str) -> tuple[str, datetime]:
     return token, expires_at
 
 
+def check_password(ctx: Context, password: str) -> None:
+    """Vuelve a pedir la contraseña a quien ya inició sesión, con el mismo límite de intentos."""
+    key = str(ctx.user_id)
+    if limiter.blocked(key):
+        raise Problem(429, "too_many_attempts", "Demasiados intentos. Espera 15 minutos")
+    with ctx.tx() as db:
+        password_hash = db.scalar(text("SELECT find_password_hash(:u)"), {"u": ctx.user_id})
+    if not _password_matches(password_hash or _DUMMY_HASH, password) or not password_hash:
+        limiter.fail(key)
+        with ctx.tx() as db:
+            audit.record(db, ctx, "second_factor.password", outcome="denied")
+        raise Problem(401, "invalid_password", "La contraseña no es correcta")
+    limiter.reset(key)
+
+
 def resolve(token: str) -> Context | None:
     with anonymous_tx() as db:
         found = db.execute(text("SELECT * FROM resolve_session(:h)"), {"h": hash_token(token)}).mappings().first()

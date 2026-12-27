@@ -1,7 +1,7 @@
 [project]
 name = "investment-mcp"
 version = "0.1.0"
-description = "Servidor MCP de solo lectura de la plataforma de inversiones"
+description = "Servidor MCP de la plataforma de inversiones: consulta y prepara órdenes, nunca las aprueba"
 requires-python = ">=3.11"
 dependencies = [
     "httpx>=0.27,<1",

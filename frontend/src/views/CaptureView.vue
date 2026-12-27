@@ -1,24 +1,28 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, asApiError, type ApiError, type Draft, type Transaction } from '../api/client'
+import { api, asApiError, type ApiError, type Draft, type Order, type Transaction } from '../api/client'
 import { useCatalog } from '../catalog'
 import DraftPreview from '../components/DraftPreview.vue'
 import ErrorNotice from '../components/ErrorNotice.vue'
 import EvidenceUpload from '../components/EvidenceUpload.vue'
 import FormField from '../components/FormField.vue'
 import { correcting } from '../correction'
-import { day, today } from '../format'
+import { day, decimal, today } from '../format'
 import { buildInput, emptyForm, MARKET_NAMES, TYPE_NAMES, toForm, typesFor, visibleFields, type Field } from '../ledger'
+import { SIDE_NAMES, STATUS_NAMES } from '../orders'
 
 const router = useRouter()
-const { accounts, listings, load, loaded } = useCatalog()
+const { accounts, listings, load, loaded, statement } = useCatalog()
 const original = correcting.value
 const form = reactive(original ? toForm(original) : emptyForm())
 const evidence = ref<string[]>(original?.evidence_ids ?? [])
+const orders = ref<Order[]>([])
+// Al registrar la ejecución de una orden
+const { orden, cuenta, etf, moneda, fecha } = useRoute().query
+const fromOrder = !original && typeof orden === 'string' ? orden : ''
 if (!original) {
   // Datos que llegan desde una diferencia de conciliación
-  const { cuenta, etf, moneda, fecha } = useRoute().query
   if (typeof cuenta === 'string') form.account_id = cuenta
   if (typeof etf === 'string') form.listing_id = etf
   if (moneda === 'MXN' || moneda === 'USD') form.currency = moneda
@@ -34,6 +38,11 @@ const busy = ref(false)
 const listing = computed(() => listings.value.find((l) => l.id === form.listing_id))
 const visible = computed(() => new Set<Field>(visibleFields(form, listing.value?.currency)))
 const types = typesFor(original)
+/** Órdenes que este movimiento puede ejecutar. El servidor comprueba que coincidan con lo aprobado. */
+const matching = computed(() => orders.value.filter((o) =>
+  o.id === form.order_id || (o.status !== 'prepared' && o.account_id === form.account_id
+    && o.listing_id === form.listing_id && o.side === form.type)))
+const order = computed(() => orders.value.find((o) => o.id === form.order_id))
 // En una corrección, los errores del reemplazo llegan con prefijo
 const wrong = (field: string) => error.value?.fields[field] ?? error.value?.fields[`replacement.${field}`]
 const opening = computed(() => form.type === 'OPENING')
@@ -62,7 +71,18 @@ const texts = computed<{ field: Field; label: string; hint?: string }[]>(() => [
 
 onMounted(async () => {
   try {
-    await load()
+    const [, found] = await Promise.all([load(), api<{ items: Order[] }>('GET', '/orders?mode=real&limit=200')])
+    orders.value = found.items
+    const linked = fromOrder || form.order_id
+    if (linked && !order.value) orders.value.push(await api<Order>('GET', `/orders/${linked}`))
+    const source = orders.value.find((o) => o.id === fromOrder)
+    if (source) {
+      // El precio, la comisión y el IVA son hechos: se copian de la institución y no del estimado
+      Object.assign(form, {
+        order_id: source.id, account_id: source.account_id, listing_id: source.listing_id, type: source.side,
+        quantity: source.pending_quantity === '0' ? '' : source.pending_quantity,
+      })
+    }
     if (!form.account_id && accounts.value.length === 1) form.account_id = accounts.value[0]!.id
   } catch (e) { error.value = asApiError(e) }
 })
@@ -73,6 +93,12 @@ async function attempt(action: () => Promise<void>) {
   error.value = null
   try { await action() } catch (e) { error.value = asApiError(e) } finally { busy.value = false }
 }
+
+// Otro ETF, cuenta u operación ya no corresponde a la orden elegida
+watch(() => [form.account_id, form.listing_id, form.type], () => {
+  const o = order.value
+  if (o && (o.account_id !== form.account_id || o.listing_id !== form.listing_id || o.side !== form.type)) form.order_id = ''
+})
 
 const preview = () => attempt(async () => {
   done.value = ''
@@ -100,6 +126,7 @@ const confirm = (acceptDuplicates: boolean) => attempt(async () => {
   })
   draft.value = null
   if (original) { await router.push('/movimientos'); return }
+  if (fromOrder) { await router.push('/ordenes'); return }
   done.value = `${TYPE_NAMES[form.type]} registrada en el libro`
     .replace(/^(Saldo inicial|Dividendo|Impuesto|Depósito|Retiro|Cambio de divisa|Split) registrada/, '$1 registrado')
   evidence.value = []
@@ -115,6 +142,10 @@ const confirm = (acceptDuplicates: boolean) => attempt(async () => {
   </p>
   <p v-if="done" role="status" class="notice good">{{ done }}</p>
   <ErrorNotice :error="error" />
+  <p v-if="fromOrder && order" class="notice">
+    Copia de {{ statement(order.account_id) }} lo que realmente se ejecutó. Aprobaste {{ decimal(order.quantity) }}
+    títulos con precio límite de {{ decimal(order.limit_price) }} {{ order.currency }}; si fue en partes, registra una a la vez.
+  </p>
 
   <p v-if="loaded && !accounts.length" class="notice warn">
     Primero agrega una cuenta en <RouterLink to="/catalogo">Cuentas y ETF</RouterLink>.
@@ -198,6 +229,18 @@ const confirm = (acceptDuplicates: boolean) => attempt(async () => {
         :error="wrong('scheduled_date')" hint="La del calendario del contrato que cubre este pago"
       >
         <input :id="id" v-model="form.scheduled_date" type="date" :aria-invalid="invalid" />
+      </FormField>
+      <FormField
+        v-if="visible.has('order_id') && (matching.length || wrong('order_id'))" v-slot="{ id, invalid }"
+        label="Orden que ejecuta (opcional)" :error="wrong('order_id')"
+      >
+        <select :id="id" v-model="form.order_id" :aria-invalid="invalid">
+          <option value="">Ninguna</option>
+          <option v-for="o in matching" :key="o.id" :value="o.id">
+            {{ SIDE_NAMES[o.side] }} de {{ decimal(o.quantity) }} {{ o.ticker }} a {{ decimal(o.limit_price) }} ·
+            {{ STATUS_NAMES[o.status] }}
+          </option>
+        </select>
       </FormField>
       <FormField v-slot="{ id }" label="Nota (opcional)" :error="wrong('note')">
         <input :id="id" v-model="form.note" maxlength="500" autocomplete="off" />

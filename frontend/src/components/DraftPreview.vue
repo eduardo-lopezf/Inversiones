@@ -55,6 +55,10 @@ const accepted = ref(false)
     <ul v-if="draft.warnings.length" class="notice warn">
       <li v-for="w in draft.warnings" :key="w">{{ w }}</li>
     </ul>
+    <div v-if="draft.deviations.length" class="notice warn">
+      <strong>Difiere de la orden que aprobaste. Si así ocurrió, regístralo: es un hecho.</strong>
+      <ul><li v-for="d in draft.deviations" :key="d">{{ d }}</li></ul>
+    </div>
     <div v-if="draft.possible_duplicates.length" class="notice warn">
       <strong>Posible duplicado: ya registraste algo igual o para la misma fecha</strong>
       <label class="check"><input v-model="accepted" type="checkbox" /> No está repetido, registrarlo también</label>

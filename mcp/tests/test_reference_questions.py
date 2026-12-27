@@ -1,6 +1,9 @@
 """Claude y el dashboard dan las mismas cifras, contra la API y PostgreSQL reales (FR-017, SC-005 y SC-006 de 001; historia 4
-de 002)."""
+de 002; historia 5 de 003)."""
 
+import base64
+import hashlib
+import hmac
 import os
 import secrets
 import socket
@@ -8,6 +11,7 @@ import subprocess
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -41,7 +45,7 @@ def api(tmp_path_factory):
         session = httpx.Client(base_url=f"{origin}/api/v1", headers={"Origin": origin}, timeout=30)
         session.post("/session", json={"email": email, "password": PASSWORD}).raise_for_status()
         expires = (datetime.now(UTC) + timedelta(days=1)).isoformat()
-        token = ok(session.post("/api-tokens", json={"name": "Claude", "expires_at": expires}))["token"]
+        token = ok(session.post("/api-tokens", json={"name": "Claude", "expires_at": expires, "can_prepare": True}))["token"]
         return session, token
 
     server = subprocess.Popen(
@@ -57,7 +61,7 @@ def api(tmp_path_factory):
                 time.sleep(0.2)
         else:
             pytest.fail("La API no inició")
-        yield port, create_user(), create_user()
+        yield port, create_user(), create_user(), create_user()
     finally:
         server.terminate()
         server.wait(timeout=10)
@@ -71,7 +75,7 @@ def ok(response):
 @pytest.fixture(scope="module")
 def portfolio(api):
     """Los dos casos de quickstart.md en una sola cuenta, conciliada."""
-    _, (session, _), _ = api
+    _, (session, _), _, _ = api
     post = lambda path, **body: ok(session.post(path, json=body))
     account = post("/accounts", institution_code="BANAMEX", alias="Bolsa", last4="1234")["id"]
     instrument = post("/instruments", name="ETF Referencia")["id"]
@@ -121,16 +125,73 @@ def portfolio(api):
          securities=[{"listing_id": sic, "quantity": "24"}, {"listing_id": us, "quantity": "2"}])
 
 
+def code(key, offset):
+    """Código de 6 dígitos (RFC 6238). Cada uno sirve una vez y se acepta el anterior, el actual y el siguiente."""
+    digest = hmac.digest(key, (int(time.time()) // 30 + offset).to_bytes(8, "big"), hashlib.sha1)
+    start = digest[-1] & 15
+    return str((int.from_bytes(digest[start:start + 4], "big") & 0x7FFFFFFF) % 10**6).zfill(6)
+
+
+@pytest.fixture(scope="module")
+def trading(api):
+    """El caso de quickstart.md de 003, en otro espacio para no cambiar las cifras de los demás. Devuelve la cuenta."""
+    port, _, _, (session, token) = api
+    post = lambda path, **body: ok(session.post(path, json=body))
+    today = datetime.now(ZoneInfo("America/Mexico_City")).date().isoformat()
+    account = post("/accounts", institution_code="BANAMEX", alias="Bolsa", last4="1234")["id"]
+
+    def opening(**fields):
+        draft = post("/transaction-drafts", account_id=account, type="OPENING", trade_date="2026-01-02", **fields)
+        post(f"/transaction-drafts/{draft['id']}/confirm")
+
+    opening(currency="MXN", amount="10000")
+    listings = []
+    for ticker, quantity, cost, value in (("AAA", "100", "45000", "500"), ("BBB", "200", "40000", "250")):
+        instrument = post("/instruments", name=f"ETF {ticker}")["id"]
+        listing = post(f"/instruments/{instrument}/listings", market="SIC", ticker=ticker, currency="MXN")["id"]
+        opening(listing_id=listing, quantity=quantity, opening_cost=cost)
+        post("/prices", listing_id=listing, price_date=today, value=value, source="Bancanet")
+        listings.append(listing)
+    secret = post("/second-factor", password=PASSWORD)["secret"]
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    post("/second-factor/confirm", code=code(key, 0))
+    post("/trading-limits", max_order_mxn="10000", max_month_mxn="15000", max_price_age_days=1, listing_ids=listings,
+         code=code(key, 1))
+    post("/trading-fees", account_id=account, commission_rate="0.0025", vat_rate="0.16")
+    post("/investment-rules", account_id=account, currency="MXN", tolerance="5", allow_sells=True,
+         contribution_amount="10000", contribution_days=[],
+         targets=[{"listing_id": listings[0], "weight": "60"}, {"listing_id": listings[1], "weight": "40"}])
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("APP_PORT", str(port))
+        patch.setattr(client, "read_token", lambda: token)
+        made = content(call(
+            build(), "prepare_order", request_id="pregunta-de-referencia", mode="practice", account_id=account,
+            listing_id=listings[0], side="BUY", quantity="10", limit_price="500", rationale="Referencia",
+        ))
+    assert made["data"]["prepared_by"] == "api_token" and made["data"]["status"] == "prepared"
+    return account
+
+
 @pytest.fixture
-def ask(api, monkeypatch):
-    port, owner, stranger = api
+def ask(api, trading, monkeypatch):
+    port, owner, stranger, trader = api
     monkeypatch.setenv("APP_PORT", str(port))
 
-    def ask(question, user=owner):
-        monkeypatch.setattr(client, "read_token", lambda: user[1])
-        return content(call(build(), question["tool"], **question["arguments"]))
+    def user_of(question):
+        return trader if question.get("feature") == "órdenes" else owner
 
-    ask.owner, ask.stranger = owner, stranger
+    def complete(values):
+        """La cuenta solo se conoce al crearla."""
+        return {k: trading if v == "ACCOUNT" else v for k, v in values.items()}
+
+    def raw(question, user=None):
+        monkeypatch.setattr(client, "read_token", lambda: (user or user_of(question))[1])
+        return call(build(), question["tool"], **complete(question["arguments"]))
+
+    def ask(question):
+        return content(raw(question))
+
+    ask.raw, ask.user_of, ask.complete, ask.stranger = raw, user_of, complete, stranger
     return ask
 
 
@@ -142,21 +203,25 @@ def dig(value, path):
 
 def test_there_are_ten_questions_of_each_feature():
     fixed_income = [q for q in QUESTIONS if q.get("feature") == "BIM"]
-    assert (len(QUESTIONS), len(fixed_income)) == (20, 10)
+    orders = [q for q in QUESTIONS if q.get("feature") == "órdenes"]
+    assert (len(QUESTIONS), len(fixed_income), len(orders)) == (30, 10, 10)
 
 
 @pytest.mark.parametrize("question", QUESTIONS, ids=[q["question"] for q in QUESTIONS])
 def test_claude_and_the_dashboard_agree(portfolio, ask, question):
     answer = dig(ask(question)["data"], question["value"])
     screen = question["dashboard"]
-    shown = dig(ok(ask.owner[0].get(screen["path"], params=screen["params"])), screen["value"])
+    session = ask.user_of(question)[0]
+    shown = dig(ok(session.get(screen["path"], params=ask.complete(screen["params"]))), screen["value"])
     assert answer == shown == question["expected"]
 
 
 def test_another_workspace_sees_nothing_of_it(portfolio, ask):
     for question in QUESTIONS:
-        data = ask(question, ask.stranger)["data"]
-        assert not any(name in str(data) for name in ("REF", "Bolsa", "BIM", "PRLV", "CEDE"))
+        result = ask.raw(question, ask.stranger)
+        # Una cuenta ajena no existe
+        assert result.is_error == (question["tool"] == "preview_order_proposal")
+        assert not any(name in str(result.content) for name in ("REF", "Bolsa", "BIM", "PRLV", "CEDE", "AAA", "BBB"))
 
 
 def test_overdue_payments_are_announced(portfolio, ask):
@@ -164,12 +229,12 @@ def test_overdue_payments_are_announced(portfolio, ask):
     assert "vencido(s) sin registrar" in ask(question)["warnings"][0]
 
 
-@pytest.mark.parametrize("path", ["/transaction-drafts", "/contract-drafts"])
+@pytest.mark.parametrize("path", ["/transaction-drafts", "/contract-drafts", "/trading-control", "/trading-limits"])
 def test_writing_with_the_token_is_denied_and_audited(portfolio, api, path):
-    port, (session, token), _ = api
+    port, (session, token), _, _ = api
     before = ok(session.get("/transactions"))
     response = httpx.post(f"http://127.0.0.1:{port}/api/v1{path}", json={},
                           headers={"Authorization": f"Bearer {token}"})
-    assert (response.status_code, response.json()["code"]) == (403, "read_only_token")
+    assert (response.status_code, response.json()["code"]) == (403, "not_allowed")
     assert ok(session.get("/transactions")) == before
     assert "denied.post" in {e["action"] for e in ok(session.get("/audit-events"))}

@@ -41,7 +41,8 @@ def to_entry(row: Transaction) -> Entry:
         account_id=row.account_id, type=row.type, trade_date=row.trade_date, settlement_date=row.settlement_date,
         legs=legs, fx_to_base=row.fx_to_base, fx_date=row.fx_date, fx_source=row.fx_source,
         split_from=row.split_from, split_to=row.split_to, reverses_id=row.reverses_id, note=row.note,
-        contract_id=row.contract_id, scheduled_date=row.scheduled_date, id=row.id, sequence=row.sequence,
+        contract_id=row.contract_id, scheduled_date=row.scheduled_date, order_id=row.order_id,
+        id=row.id, sequence=row.sequence,
     )
 
 
@@ -66,7 +67,7 @@ def load_entries(
         legs[transaction_id].append(Leg(*leg))
     query = select(
         t.id, t.account_id, t.type, t.trade_date, t.settlement_date, t.fx_to_base, t.fx_date, t.fx_source,
-        t.split_from, t.split_to, t.reverses_id, t.note, t.contract_id, t.scheduled_date, t.sequence,
+        t.split_from, t.split_to, t.reverses_id, t.note, t.contract_id, t.scheduled_date, t.order_id, t.sequence,
     ).where(*where)
     return [Entry(legs=tuple(legs[row.id]), **row._mapping) for row in db.execute(query)]
 
@@ -139,6 +140,7 @@ def present(db: Session, rows: Iterable[Transaction]) -> list[TransactionOut]:
             fx_to_base=r.fx_to_base, fx_date=r.fx_date, fx_source=r.fx_source,
             split_from=r.split_from, split_to=r.split_to, contract_id=r.contract_id,
             contract_alias=contracts[r.contract_id].alias if r.contract_id else None, scheduled_date=r.scheduled_date,
+            order_id=r.order_id,
             legs=[
                 LegOut(
                     kind=leg.kind, category=leg.category, listing_id=leg.listing_id,

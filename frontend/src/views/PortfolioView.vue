@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { api, asApiError, query, type ApiError, type PaymentCalendar, type Portfolio } from '../api/client'
+import { api, asApiError, query, type ApiError, type Order, type PaymentCalendar, type Portfolio, type TradingSettings } from '../api/client'
 import { useCatalog } from '../catalog'
 import ErrorNotice from '../components/ErrorNotice.vue'
 import FormField from '../components/FormField.vue'
@@ -8,12 +8,15 @@ import IncomeCard from '../components/IncomeCard.vue'
 import { CONTRACT_STATUS } from '../contracts'
 import { day, decimal, money, percent, today } from '../format'
 import { MARKET_NAMES, RECONCILIATION_NAMES } from '../ledger'
+import { SIDE_NAMES } from '../orders'
 
 const { accounts, load, alias } = useCatalog()
 const filters = reactive({ account_id: '', market: '', as_of: '' })
 const data = ref<Portfolio | null>(null)
 const error = ref<ApiError | null>(null)
 const overdue = ref<PaymentCalendar['overdue']>([])
+const due = ref<TradingSettings['contributions_due']>([])
+const doubtful = ref<Order[]>([])
 let latest = 0
 
 const open = computed(() => data.value?.positions.filter((p) => p.quantity !== '0') ?? [])
@@ -44,9 +47,20 @@ async function loadOverdue() {
     overdue.value = (await api<PaymentCalendar>('GET', `/payment-calendar${query({ from: today(), to: today() })}`)).overdue
   } catch (e) { error.value = asApiError(e) }
 }
+async function loadOrderNotices() {
+  try {
+    const placed = (status: string) =>
+      api<{ items: Order[] }>('GET', `/orders${query({ mode: 'real', status, limit: '200' })}`)
+    const [settings, captured, partial] = await Promise.all([
+      api<TradingSettings>('GET', '/trading-settings'), placed('captured'), placed('partial'),
+    ])
+    due.value = settings.contributions_due
+    doubtful.value = [...captured.items, ...partial.items].filter((o) => o.needs_confirmation)
+  } catch (e) { error.value = asApiError(e) }
+}
 onMounted(() => {
-  refresh()
-  loadOverdue()
+  // Al final: sus consultas retrasarían las cifras. Cada una muestra su propio error
+  Promise.all([refresh(), loadOverdue()]).then(loadOrderNotices)
   refreshFix()
   load().catch((e) => (error.value = asApiError(e)))
 })
@@ -89,6 +103,27 @@ onMounted(() => {
       </ul>
       <p>No se dan por cobrados hasta que los registres.</p>
       <RouterLink to="/intereses">Ver pagos vencidos</RouterLink>
+    </div>
+    <div v-if="doubtful.length" class="notice warn">
+      <strong>Órdenes por comprobar en tu institución</strong>
+      <ul>
+        <li v-for="o in doubtful.slice(0, 5)" :key="o.id">
+          {{ SIDE_NAMES[o.side] }} de {{ decimal(o.quantity) }} {{ o.ticker }}, vigente hasta el {{ day(o.valid_until) }}
+        </li>
+        <li v-if="doubtful.length > 5">Y {{ doubtful.length - 5 }} más</li>
+      </ul>
+      <p>Registra lo que se ejecutó o ciérralas.</p>
+      <RouterLink to="/ordenes">Ver órdenes</RouterLink>
+    </div>
+    <div v-if="due.length" class="notice">
+      <strong>Ya toca tu aportación</strong>
+      <ul>
+        <li v-for="d in due" :key="d.account_id">
+          {{ alias(d.account_id) }}: {{ money(d.amount, d.currency) }}, programada para el {{ day(d.due_date) }}.
+          <RouterLink :to="`/ordenes?aportacion=${d.account_id}`">Calcular propuesta</RouterLink>
+        </li>
+      </ul>
+      <p>Nada se prepara solo.</p>
     </div>
     <div v-if="unreconciled.length" class="notice warn">
       <strong>Cuentas sin conciliar</strong>

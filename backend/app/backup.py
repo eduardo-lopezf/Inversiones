@@ -155,6 +155,16 @@ def summary(manifest: dict) -> str:
             f"{rows.get('contract', 0)} contrato(s) y {len(manifest['evidence'])} evidencia(s)")
 
 
+def _stop_trading(db: psycopg.Connection) -> None:
+    """Una aprobación, un teléfono perdido o un código de recuperación ya usado no deben revivir (003, R12)."""
+    db.execute("""INSERT INTO trading_control (id, workspace_id, kind)
+        SELECT gen_random_uuid(), id, 'PAUSE' FROM workspace""")
+    db.execute("UPDATE second_factor SET status = 'replaced' WHERE status <> 'replaced'")
+    db.execute("""INSERT INTO audit_event (id, workspace_id, actor_type, action, outcome)
+        SELECT gen_random_uuid(), w.id, 'system', a, 'ok'
+        FROM workspace w, unnest(ARRAY['trading.pause', 'second_factor.reset']) a""")
+
+
 def restore(source) -> None:
     """Restaura en una base aparte y la compara con el manifiesto. No toca la que está en uso."""
     evidence_dir = settings().evidence_dir
@@ -176,6 +186,9 @@ def restore(source) -> None:
                 query = sql.SQL("UPDATE {} SET revoked_at = now() WHERE revoked_at IS NULL")
                 if table in manifest["tables"]:
                     db.execute(query.format(sql.Identifier(table)))
+            # Uno anterior a las órdenes no tiene nada que detener
+            if "trading_control" in manifest["tables"]:
+                _stop_trading(db)
         for item in manifest["evidence"]:
             target = evidence_dir / item
             target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

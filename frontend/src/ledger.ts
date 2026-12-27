@@ -16,7 +16,7 @@ export const RECONCILIATION_NAMES: Record<ReconciliationStatus, string> = {
 const EMPTY = {
   account_id: '', trade_date: '', settlement_date: '', listing_id: '', quantity: '', unit_price: '', opening_cost: '',
   currency: '', amount: '', to_currency: '', to_amount: '', fee: '', vat: '', withholding: '',
-  fx_to_base: '', fx_date: '', fx_source: '', split_from: '', split_to: '', contract_id: '', principal: '', interest: '', scheduled_date: '', note: '',
+  fx_to_base: '', fx_date: '', fx_source: '', split_from: '', split_to: '', contract_id: '', principal: '', interest: '', scheduled_date: '', order_id: '', note: '',
 }
 export type Field = keyof typeof EMPTY
 export type Form = Record<Field, string> & { type: CapturedType }
@@ -25,8 +25,8 @@ export const emptyForm = (): Form => ({ ...EMPTY, type: 'OPENING', trade_date: t
 
 const FIELDS: Record<CapturedType, Field[]> = {
   OPENING: ['listing_id', 'quantity', 'opening_cost', 'amount', 'currency'],
-  BUY: ['settlement_date', 'listing_id', 'quantity', 'unit_price', 'fee', 'vat'],
-  SELL: ['settlement_date', 'listing_id', 'quantity', 'unit_price', 'fee', 'vat', 'withholding'],
+  BUY: ['settlement_date', 'listing_id', 'quantity', 'unit_price', 'fee', 'vat', 'order_id'],
+  SELL: ['settlement_date', 'listing_id', 'quantity', 'unit_price', 'fee', 'vat', 'withholding', 'order_id'],
   DIVIDEND: ['settlement_date', 'listing_id', 'amount', 'currency', 'withholding'],
   FEE: ['amount', 'currency', 'vat'],
   TAX: ['amount', 'currency'],
@@ -113,6 +113,6 @@ export function toForm(t: Transaction): Form {
     fx_to_base: t.fx_to_base ?? '', fx_date: t.fx_date ?? '', fx_source: t.fx_source ?? '',
     split_from: t.split_from ?? '', split_to: t.split_to ?? '', contract_id: t.contract_id ?? '',
     principal: absolute(contract?.amount), interest: t.contract_id ? absolute(find('income')?.amount) : '',
-    scheduled_date: t.scheduled_date ?? '', note: t.note ?? '',
+    scheduled_date: t.scheduled_date ?? '', order_id: t.order_id ?? '', note: t.note ?? '',
   }
 }

@@ -187,7 +187,7 @@
 - [ ] T063 [US5] Definir las rutas de importación en `specs/002-renta-fija-bim/contracts/api.yaml` y revisar estas tareas según el formato real
 - [ ] T064 [P] [US5] Probar cada muestra, datos ilegibles, totales que no cuadran, formato desconocido, archivo repetido y texto con instrucciones en `backend/tests/unit/test_bim_pdf.py`
 - [ ] T065 [P] [US5] Probar la importación hasta el borrador, su aislamiento y los límites del proceso en `backend/tests/integration/test_document_import.py`
-- [ ] T066 [US5] Crear `document_import` y ampliar el origen de los movimientos en `backend/migrations/versions/0007_document_import.py`
+- [ ] T066 [US5] Crear `document_import` y ampliar el origen de los movimientos en `backend/migrations/versions/`, con el número siguiente a la última migración
 - [ ] T067 [US5] Implementar el lector en un proceso aparte, sin red y con límites, en `backend/app/connectors/bim_pdf.py`
 - [ ] T068 [US5] Implementar el servicio y las rutas de importación en `backend/app/connectors/service.py` y `backend/app/connectors/routes.py`
 - [ ] T069 [US5] Crear la revisión de registros propuestos en `frontend/src/views/ImportView.vue`, con su recorrido en `frontend/tests/e2e/import.spec.ts`

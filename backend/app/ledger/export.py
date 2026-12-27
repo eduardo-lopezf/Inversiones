@@ -10,7 +10,7 @@ COLUMNS = [
     "movimiento_id", "fecha_operacion", "fecha_liquidacion", "cuenta", "tipo", "clase", "categoria", "mercado",
     "ticker", "titulos", "moneda", "importe", "costo_inicial", "tipo_cambio", "fecha_tipo_cambio",
     "fuente_tipo_cambio", "split_de", "split_a", "revierte_a", "sustituye_a", "contrato",
-    "fecha_programada", "nota",
+    "fecha_programada", "orden", "nota",
 ]
 
 
@@ -32,7 +32,7 @@ def to_csv(transactions: list[TransactionOut], aliases: dict[uuid.UUID, str]) ->
                 leg["kind"], leg["category"], leg["market"], safe(leg["ticker"]), leg["quantity"], leg["currency"],
                 leg["amount"], leg["cost_amount"], row["fx_to_base"], row["fx_date"], safe(row["fx_source"]),
                 row["split_from"], row["split_to"], row["reverses_id"], row["replaces_id"],
-                safe(row["contract_alias"]), row["scheduled_date"], safe(row["note"]),
+                safe(row["contract_alias"]), row["scheduled_date"], row["order_id"], safe(row["note"]),
             ])
     # La marca inicial hace que Excel reconozca los acentos
     return "\ufeff" + out.getvalue()

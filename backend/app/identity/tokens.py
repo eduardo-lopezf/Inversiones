@@ -1,9 +1,9 @@
-"""Tokens de solo lectura: hash, vencimiento, revocación y último uso (research.md R9).
+"""Tokens de Claude: hash, vencimiento, revocación y último uso (research.md R9 de 001 y R11 de 003).
 
 Adaptado de Suivi-Bourse, packages/app/src/application/access_tokens.py (commit cf63343, licencia MIT).
 Las operaciones permitidas parten de las reglas de Fintrack, backend/apps/core/authentication.py
-(commit 7e340e3, licencia MIT). Cambios: un solo alcance, vencimiento obligatorio, lista de rutas permitidas en
-lugar de rutas bloqueadas, y cada acceso o rechazo queda en auditoría.
+(commit 7e340e3, licencia MIT). Cambios: consulta y, si el usuario lo permite, preparación de órdenes; vencimiento
+obligatorio, lista de rutas permitidas en lugar de rutas bloqueadas, y cada acceso o rechazo queda en auditoría.
 """
 
 import secrets
@@ -24,7 +24,7 @@ from app.identity.service import hash_token
 PREFIX = "inv_"
 MAX_LIFETIME = timedelta(days=366)
 TOUCH_EVERY = timedelta(seconds=60)
-# Únicas operaciones de un token, todas GET. Coinciden con las que declaran apiToken en api.yaml
+# Únicas operaciones de un token. Coinciden con las que declaran apiToken en api.yaml; lo demás se rechaza
 READABLE = {
     "/api/v1/portfolio": "read.portfolio",
     "/api/v1/income": "read.income",
@@ -35,7 +35,12 @@ READABLE = {
     "/api/v1/contracts": "read.contracts",
     "/api/v1/payment-calendar": "read.payment_calendar",
     "/api/v1/interest": "read.interest",
+    "/api/v1/trading-settings": "read.trading_settings",
+    "/api/v1/orders": "read.orders",
+    "/api/v1/order-proposal": "read.order_proposal",
 }
+# Los únicos POST, y solo con can_prepare. El servicio los audita con el token como autor
+PREPARABLE = {"/api/v1/orders", "/api/v1/order-proposals"}
 KNOWN_METHODS = {"GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -47,6 +52,7 @@ class ApiToken(Base):
     user_id: Mapped[uuid.UUID]
     name: Mapped[str]
     scope: Mapped[str] = mapped_column(default="read")
+    can_prepare: Mapped[bool] = mapped_column(default=False)
     token_hash: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -54,13 +60,13 @@ class ApiToken(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-def create(ctx: Context, name: str, expires_at: datetime) -> tuple[ApiToken, str]:
+def create(ctx: Context, name: str, expires_at: datetime, can_prepare: bool = False) -> tuple[ApiToken, str]:
     now = datetime.now(UTC)
     if not now < expires_at <= now + MAX_LIFETIME:
         raise invalid({"expires_at": "Debe ser una fecha futura, máximo a un año"})
     value = PREFIX + secrets.token_urlsafe(32)
     row = ApiToken(
-        id=uuid.uuid4(), workspace_id=ctx.workspace_id, user_id=ctx.user_id, name=name,
+        id=uuid.uuid4(), workspace_id=ctx.workspace_id, user_id=ctx.user_id, name=name, can_prepare=can_prepare,
         token_hash=hash_token(value), expires_at=expires_at,
     )
     with ctx.tx() as db:
@@ -104,10 +110,12 @@ def _authorize(header: str, method: str, path: str) -> Context:
 
     ctx = Context(found["user_id"], found["workspace_id"], token_id=found["token_id"])
     action = READABLE.get(path) if method == "GET" else None
+    preparing = method == "POST" and path in PREPARABLE
+    allowed = action is not None or (preparing and found["can_prepare"] is True)
     with ctx.tx() as db:
         if action:
             audit.record(db, ctx, action)
-        else:
+        elif not allowed:
             # Sin la ruta: es texto que elige quien llama
             verb = method.lower() if method in KNOWN_METHODS else "other"
             audit.record(db, ctx, f"denied.{verb}", outcome="denied")
@@ -116,7 +124,11 @@ def _authorize(header: str, method: str, path: str) -> Context:
             update(ApiToken).where(ApiToken.id == ctx.token_id, stale).values(last_used_at=func.now())
             .execution_options(synchronize_session=False)
         )
-    if not action:
+    if not allowed:
+        if preparing:
+            raise Problem(403, "prepare_not_allowed", "Este acceso no permite preparar órdenes")
+        if found["can_prepare"]:
+            raise Problem(403, "not_allowed", "Este acceso solo permite consultar y preparar órdenes")
         raise Problem(403, "read_only_token", "Este acceso solo permite consultar")
     return ctx
 

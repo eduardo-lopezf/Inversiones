@@ -1,4 +1,4 @@
-/** Cliente de la API. Las formas siguen los contracts/api.yaml de specs/001 y specs/002. */
+/** Cliente de la API. Las formas siguen los contracts/api.yaml de specs/001, specs/002 y specs/003. */
 import { ref } from 'vue'
 
 export type Market = 'SIC' | 'BMV' | 'US'
@@ -35,11 +35,11 @@ export interface Transaction {
   fx_to_base: string | null; fx_date: string | null; fx_source: string | null
   split_from: string | null; split_to: string | null
   reverses_id: string | null; reversed_by_id: string | null; replaces_id: string | null
-  contract_id: string | null; contract_alias: string | null; scheduled_date: string | null
+  contract_id: string | null; contract_alias: string | null; scheduled_date: string | null; order_id: string | null
   evidence_ids: string[]; source: string; note: string | null; recorded_at: string
 }
 export interface Draft {
-  id: string; expires_at: string; warnings: string[]; possible_duplicates: string[]
+  id: string; expires_at: string; warnings: string[]; possible_duplicates: string[]; deviations: string[]
   effect: {
     positions: {
       listing_id: string; ticker: string; market: Market; currency: string
@@ -125,7 +125,61 @@ export interface Portfolio {
 }
 export interface ApiToken {
   id: string; name: string; scope: 'read'; created_at: string; expires_at: string
-  revoked_at: string | null; last_used_at: string | null
+  revoked_at: string | null; last_used_at: string | null; can_prepare: boolean
+}
+export interface SecondFactor {
+  active: boolean; activated_at: string | null; locked_until: string | null; recovery_codes_left: number
+}
+export type OrderSide = 'BUY' | 'SELL'
+export type OrderMode = 'real' | 'practice'
+export type OrderStatus =
+  | 'prepared' | 'approved' | 'captured' | 'partial' | 'filled' | 'cancelled' | 'rejected' | 'expired'
+export interface Limits {
+  max_order_mxn: string; max_month_mxn: string; max_price_age_days: number; listing_ids: string[]
+}
+export interface Rules {
+  account_id: string; currency: string; tolerance: string; allow_sells: boolean
+  contribution_amount: string | null; contribution_days: number[]; targets: { listing_id: string; weight: string }[]
+}
+export interface TradingSettings {
+  paused: boolean; real_enabled: boolean; practice: { buy_done: boolean; sell_done: boolean }
+  limits: Limits | null
+  usage: { mode: OrderMode; used_month_mxn: string; left_month_mxn: string | null }[]
+  fees: { account_id: string; commission_rate: string; vat_rate: string }[]
+  rules: Rules[]
+  sale_tax_rates: { listing_id: string; country: string; rate: string; valid_from: string; source: string }[]
+  contributions_due: { account_id: string; due_date: string; amount: string; currency: string }[]
+}
+export type ProposalKind = 'CONTRIBUTION' | 'REBALANCE'
+export interface OrderCost {
+  currency: string; gross: string; commission: string; vat: string; total: string; gross_mxn: string
+  fx_to_base: string | null; fx_date: string | null; fx_source: string | null
+}
+export interface SaleEstimate {
+  currency: string; gain: string | null; tax: string | null; tax_rate: string | null; tax_country: string | null
+  tax_source: string | null; tax_valid_from: string | null
+}
+export interface ProposedOrder {
+  listing_id: string; ticker: string; market: Market; side: OrderSide; quantity: string; limit_price: string
+  cost: OrderCost; sale_estimate: SaleEstimate | null
+}
+export interface Proposal {
+  kind: ProposalKind; mode: OrderMode; account_id: string; currency: string; as_of: string; amount: string | null
+  prices: { listing_id: string; value: string; currency: string; date: string; source: string }[]
+  fx: { rate: string; date: string; source: string } | null
+  allocation: { instrument_id: string; name: string; value: string; weight: string | null; target: string; gap: string }[]
+  orders: ProposedOrder[]; next_buys: ProposedOrder[]; leftover: string; notes: string[]
+}
+export interface Order {
+  id: string; terms_id: string; mode: OrderMode; status: OrderStatus; needs_confirmation: boolean
+  account_id: string; listing_id: string; ticker: string; market: Market; side: OrderSide
+  quantity: string; limit_price: string; currency: string; valid_until: string
+  cost: OrderCost; sale_estimate: SaleEstimate | null
+  reserved_cash: string; reserved_quantity: string; available_after: { cash: string; quantity: string }
+  filled_quantity: string; pending_quantity: string; transaction_ids: string[]; deviations: string[]
+  issues: { code: string; message: string; blocking: boolean }[]; passed_checks: string[]
+  can_capture: boolean; approved_at: string | null; prepared_by: 'user' | 'api_token'; prepared_at: string
+  proposal_id: string | null; proposal_kind: ProposalKind | null; rationale: string | null
 }
 export interface AuditEvent {
   id: string; actor_type: 'user' | 'api_token' | 'system'; actor_id: string | null

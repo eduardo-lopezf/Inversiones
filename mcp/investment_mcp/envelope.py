@@ -84,3 +84,37 @@ def portfolio_warnings(portfolio: dict[str, Any]) -> list[str]:
     if matured:
         warnings.append(f"{matured} contrato(s) vencido(s): falta registrar la devolución de su capital.")
     return warnings + account_warnings(a["status"] for a in portfolio["reconciliation"])
+
+
+def order_warnings(orders: list[dict[str, Any]]) -> list[str]:
+    warnings = []
+    if practice := sum(1 for o in orders if o["mode"] == "practice"):
+        warnings.append(f"{practice} orden(es) es/son de práctica: no son reales ni cambian el portafolio.")
+    if waiting := sum(1 for o in orders if o["status"] == "prepared"):
+        warnings.append(f"{waiting} orden(es) espera(n) la aprobación del usuario en el dashboard. Prepararla(s) no la(s) "
+                        "autoriza ni ejecuta.")
+    if doubtful := sum(1 for o in orders if o["needs_confirmation"]):
+        warnings.append(f"{doubtful} orden(es) necesita(n) que el usuario compruebe en su institución qué pasó.")
+    if different := sum(1 for o in orders if o["deviations"]):
+        warnings.append(f"{different} orden(es) se ejecutó/ejecutaron distinto de lo aprobado, en deviations.")
+    return warnings
+
+
+def proposal_warnings(proposal: dict[str, Any]) -> list[str]:
+    warnings = ["Es un cálculo con las reglas del usuario: no autoriza ni ejecuta nada."]
+    if proposal["mode"] == "practice":
+        warnings.append("Es de práctica: incluye efectivo ficticio y no es real.")
+    if proposal["next_buys"]:
+        warnings.append("Las compras de next_buys son previstas y no se preparan.")
+    return warnings
+
+
+def settings_warnings(settings: dict[str, Any]) -> list[str]:
+    warnings = []
+    if settings["paused"]:
+        warnings.append("El paro está activo: no se puede preparar ninguna orden. Solo el usuario puede quitarlo.")
+    if not settings["real_enabled"]:
+        warnings.append("Las órdenes reales no están habilitadas: solo se puede practicar.")
+    if due := len(settings["contributions_due"]):
+        warnings.append(f"{due} aportación(es) programada(s) sin propuesta real, en data.contributions_due.")
+    return warnings

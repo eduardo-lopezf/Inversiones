@@ -1,4 +1,4 @@
-"""Servidor MCP de solo lectura. Devuelve las cifras de la API sin recalcularlas (contracts/mcp-tools.md)."""
+"""Servidor MCP. Devuelve las cifras de la API sin recalcularlas y prepara órdenes (contracts/mcp-tools.md)."""
 
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -16,8 +16,11 @@ from investment_mcp.envelope import (
     calendar_warnings,
     contract_warnings,
     envelope,
+    order_warnings,
     portfolio_warnings,
+    proposal_warnings,
     record_warnings,
+    settings_warnings,
 )
 
 Market = Literal["SIC", "BMV", "US"]
@@ -26,8 +29,18 @@ TransactionType = Literal[
     "PLACEMENT", "INTEREST", "REDEMPTION",
 ]
 ContractStatus = Literal["active", "overdue", "finished"]
+OrderMode = Literal["real", "practice"]
+OrderStatus = Literal["prepared", "approved", "captured", "partial", "filled", "cancelled", "rejected", "expired"]
+ProposalKind = Literal["CONTRIBUTION", "REBALANCE"]
+# Los decimales viajan como texto, para no pasar por punto flotante
+Figure = Annotated[str, Field(pattern=r"^[0-9]{1,18}(\.[0-9]{1,10})?$")]
+RequestId = Annotated[str, Field(min_length=8, max_length=80)]
+Rationale = Annotated[str, Field(min_length=1, max_length=500)]
 INSTRUCTIONS = (
-    "Consulta el portafolio de inversiones del usuario. Es de solo lectura: no puede registrar, corregir ni operar. "
+    "Consulta el portafolio de inversiones del usuario y, si este dio permiso, prepara órdenes de ETF. Nunca las aprueba, "
+    "envía ni ejecuta: el usuario aprueba cada una en el dashboard con su código, que no debes pedir. Antes de preparar, "
+    "confirma en la conversación los términos y si es real o de práctica. No elijas ETF, porcentajes ni montos que el "
+    "usuario no haya definido. "
     "Usa las cifras tal como llegan, menciona su fecha (`as_of`) y comunica siempre `warnings`. " + UNTRUSTED
 )
 
@@ -36,12 +49,18 @@ def build(transport: httpx.AsyncBaseTransport | None = None) -> MCPServer:
     server = MCPServer("investment-portfolio", instructions=INSTRUCTIONS, log_level="WARNING")
     api = Client(transport)
 
-    def tool(function):
+    def register(function, reads: bool):
         hints = ToolAnnotations(
-            read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
+            read_only_hint=reads, destructive_hint=False, idempotent_hint=True, open_world_hint=False
         )
         description = f"{function.__doc__} {UNTRUSTED}"
         return server.tool(description=description, annotations=hints)(function)
+
+    def tool(function):
+        return register(function, True)
+
+    def writing_tool(function):
+        return register(function, False)
 
     async def statuses() -> list[str]:
         return account_warnings(a["reconciliation_status"] for a in await api.get("/accounts"))
@@ -139,6 +158,76 @@ def build(transport: httpx.AsyncBaseTransport | None = None) -> MCPServer:
         data = await api.get("/interest", **{"from": date_from, "to": date_to})
         contracts = await api.get("/contracts")
         return envelope(data, data["to"], record_warnings(contracts) + await statuses())
+
+    @tool
+    async def get_trading_settings() -> dict[str, Any]:
+        """Límites de órdenes y lo que queda del mes, reales y de práctica, ETF permitidos, comisiones, reglas de
+        inversión por cuenta, tasas de impuesto registradas, paro y aportaciones pendientes. Las tasas son fracciones
+        y los porcentajes objetivo suman 100."""
+        data = await api.get("/trading-settings")
+        return envelope(data, str(date.today()), settings_warnings(data))
+
+    @tool
+    async def list_orders(
+        mode: OrderMode | None = None, status: OrderStatus | None = None, account_id: UUID | None = None
+    ) -> dict[str, Any]:
+        """Órdenes de ETF, de la más reciente a la más antigua, reales y de práctica según mode, con costo, estado y lo
+        ejecutado. prepared espera aprobación, approved está aprobada sin capturar y captured ya está en la
+        institución. Una orden no es un movimiento: solo cuenta en el portafolio lo que se registró como ejecutado."""
+        data = await api.get("/orders", mode=mode, status=status, account_id=account_id, limit=200)
+        warnings = order_warnings(data["items"])
+        if data["next_cursor"]:
+            warnings.append("Solo se muestran las 200 órdenes más recientes: usa los filtros para ver otras.")
+        return envelope(data, str(date.today()), warnings)
+
+    @tool
+    async def preview_order_proposal(
+        account_id: UUID, kind: ProposalKind, mode: OrderMode, amount: Figure | None = None
+    ) -> dict[str, Any]:
+        """Calcula, sin guardar nada, qué órdenes acercan una cuenta a la distribución que definió el usuario.
+        CONTRIBUTION compra con una aportación: amount, o la de las reglas si falta. REBALANCE vende lo que excede y no
+        lleva amount. notes explica qué la redujo. Pregunta al usuario si es real o de práctica."""
+        data = await api.get("/order-proposal", account_id=account_id, kind=kind, mode=mode, amount=amount)
+        return envelope(data, data["as_of"], proposal_warnings(data))
+
+    @writing_tool
+    async def prepare_order(
+        request_id: RequestId,
+        mode: OrderMode,
+        account_id: UUID,
+        listing_id: UUID,
+        side: Literal["BUY", "SELL"],
+        quantity: Figure,
+        limit_price: Figure,
+        rationale: Rationale,
+        valid_until: date | None = None,
+    ) -> dict[str, Any]:
+        """Prepara una orden de ETF con precio límite, que queda en espera. No la autoriza, envía ni ejecuta: di al usuario
+        que debe revisarla y aprobarla en el dashboard. Confirma antes con él todos los términos y el modo. quantity es
+        entera. Para reintentar usa el mismo request_id; para otra orden, uno nuevo. rationale es el motivo que verá."""
+        data = await api.prepare(
+            "/orders", request_id=request_id, mode=mode, account_id=account_id, listing_id=listing_id, side=side,
+            quantity=quantity, limit_price=limit_price, valid_until=valid_until, rationale=rationale,
+        )
+        return envelope(data, str(date.today()), order_warnings([data]))
+
+    @writing_tool
+    async def prepare_order_proposal(
+        request_id: RequestId,
+        account_id: UUID,
+        kind: ProposalKind,
+        mode: OrderMode,
+        rationale: Rationale,
+        amount: Figure | None = None,
+    ) -> dict[str, Any]:
+        """Prepara todas las órdenes de una propuesta, o ninguna. Se calcula de nuevo al prepararla. No las autoriza, envía
+        ni ejecuta: el usuario aprueba cada una por separado en el dashboard. Muéstrale antes preview_order_proposal y
+        pide su confirmación. Para reintentar usa el mismo request_id."""
+        data = await api.prepare(
+            "/order-proposals", request_id=request_id, account_id=account_id, kind=kind, mode=mode, amount=amount,
+            rationale=rationale,
+        )
+        return envelope(data, data["proposal"]["as_of"], order_warnings(data["orders"]))
 
     return server
 

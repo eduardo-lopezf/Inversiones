@@ -66,6 +66,7 @@ class TransactionInput(BaseModel):
     principal: Amount | None = None
     interest: Amount | None = None
     scheduled_date: date | None = None
+    order_id: uuid.UUID | None = None
     evidence_ids: Annotated[list[uuid.UUID], Field(max_length=10), AfterValidator(unique_ids)] | None = None
     note: Annotated[str, StringConstraints(max_length=500)] | None = None
 
@@ -91,6 +92,7 @@ class DraftOut(BaseModel):
     expires_at: datetime
     effect: dict
     warnings: list[str]
+    deviations: list[str]
     possible_duplicates: list[uuid.UUID]
 
 
@@ -120,6 +122,7 @@ class TransactionOut(BaseModel):
     contract_id: uuid.UUID | None
     contract_alias: str | None
     scheduled_date: date | None
+    order_id: uuid.UUID | None
     legs: list[LegOut]
     reverses_id: uuid.UUID | None
     reversed_by_id: uuid.UUID | None

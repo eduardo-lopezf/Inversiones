@@ -1,13 +1,13 @@
-"""Valida respuestas contra el contrato efectivo: el de 001 más el fragmento de 002 (002/research.md R10)."""
+"""Valida respuestas contra el contrato efectivo: el de 001 más los fragmentos de 002 y 003 (002/research.md R10)."""
 
-from functools import lru_cache
+from functools import lru_cache, reduce
 from pathlib import Path
 
 import yaml
 from jsonschema import Draft202012Validator
 
 SPECS = Path(__file__).parents[2] / "specs"
-PARTS = ("001-portafolio-etf-banamex", "002-renta-fija-bim")
+PARTS = ("001-portafolio-etf-banamex", "002-renta-fija-bim", "003-ordenes-etf")
 
 
 def merge(base, extra, path=""):
@@ -23,8 +23,7 @@ def merge(base, extra, path=""):
 
 @lru_cache
 def contract() -> dict:
-    first, second = (yaml.safe_load((SPECS / part / "contracts/api.yaml").read_text()) for part in PARTS)
-    return merge(first, second)
+    return reduce(merge, (yaml.safe_load((SPECS / part / "contracts/api.yaml").read_text()) for part in PARTS))
 
 
 def assert_matches(response, method: str, path: str, status: int):

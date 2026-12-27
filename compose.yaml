@@ -42,7 +42,7 @@ services:
     environment:
       DB_HOST: database
       APP_PORT: "${APP_PORT:-8420}"
-    secrets: [db_app, banxico_token]
+    secrets: [db_app, banxico_token, master_key]
     volumes: ["evidence:/srv/evidence"]
     networks: [data, outbound]
     ports: ["127.0.0.1:${APP_PORT:-8420}:8000"]
@@ -95,3 +95,4 @@ secrets:
   db_backup: { environment: INV_DB_BACKUP }
   banxico_token: { environment: INV_BANXICO_TOKEN }
   backup_key: { environment: INV_BACKUP_KEY }
+  master_key: { environment: INV_MASTER_KEY }

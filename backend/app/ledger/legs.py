@@ -25,8 +25,8 @@ class Rule:
 TRADE = ("listing_id", "quantity", "unit_price")
 RULES = {
     "OPENING": Rule((), ("listing_id", "quantity", "opening_cost", "currency", "amount", *FX_FIELDS)),
-    "BUY": Rule(TRADE, ("settlement_date", "currency", "fee", "vat", *FX_FIELDS)),
-    "SELL": Rule(TRADE, ("settlement_date", "currency", "fee", "vat", "withholding", *FX_FIELDS)),
+    "BUY": Rule(TRADE, ("order_id", "settlement_date", "currency", "fee", "vat", *FX_FIELDS)),
+    "SELL": Rule(TRADE, ("order_id", "settlement_date", "currency", "fee", "vat", "withholding", *FX_FIELDS)),
     "DIVIDEND": Rule(("listing_id", "currency", "amount"), ("settlement_date", "withholding")),
     "FEE": Rule(("currency", "amount"), ("vat",)),
     "TAX": Rule(("currency", "amount")),
@@ -155,7 +155,7 @@ def build_entry(data: TransactionInput, listing_currency: str | None) -> Entry:
         settlement_date=data.settlement_date or data.trade_date, legs=tuple(legs),
         fx_to_base=data.fx_to_base, fx_date=data.fx_date, fx_source=data.fx_source,
         split_from=data.split_from, split_to=data.split_to, note=data.note, contract_id=data.contract_id,
-        scheduled_date=data.scheduled_date,
+        scheduled_date=data.scheduled_date, order_id=data.order_id,
     )
 
 
@@ -172,5 +172,5 @@ def reversal_of(original: Entry, note: str | None = None) -> Entry:
     return Entry(
         account_id=original.account_id, type="REVERSAL", trade_date=original.trade_date,
         settlement_date=original.settlement_date, legs=legs, reverses_id=original.id, note=note,
-        contract_id=original.contract_id, scheduled_date=original.scheduled_date,
+        contract_id=original.contract_id, scheduled_date=original.scheduled_date, order_id=original.order_id,
     )

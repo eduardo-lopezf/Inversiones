@@ -15,10 +15,11 @@ ACCOUNT = {"id": "a", "alias": "Bolsa", "masked_number": "••••1234", "re
 QUOTE = {"value": "1", "date": "2026-01-01", "source": "Bancanet", "stale": False}
 PORTFOLIO = {"as_of": "2026-01-09", "complete": True, "missing": [], "includes_cash": True, "positions": [],
              "fx": None, "contracts": [], "reconciliation": [{"status": "balanced"}], "total_mxn": "10.10"}
+WRITING = {"prepare_order", "prepare_order_proposal"}
 ID = "00000000-0000-0000-0000-000000000001"
 
 
-def test_exactly_the_nine_read_only_tools_over_stdio():
+def test_exactly_these_tools_over_stdio():
     parameters = StdioServerParameters(
         command=sys.executable, args=["-m", "investment_mcp.server"], cwd=str(Path(__file__).parents[1])
     )
@@ -30,9 +31,10 @@ def test_exactly_the_nine_read_only_tools_over_stdio():
     found = asyncio.run(tools())
     assert {t.name for t in found} == {
         "get_portfolio", "list_accounts", "list_transactions", "get_income", "get_reconciliation_status",
-        "find_instrument", "list_contracts", "get_payment_calendar", "get_interest"}
+        "find_instrument", "list_contracts", "get_payment_calendar", "get_interest", "get_trading_settings", "list_orders",
+        "preview_order_proposal", *WRITING}
     for tool in found:
-        assert tool.annotations.read_only_hint is True and tool.annotations.destructive_hint is False
+        assert tool.annotations.read_only_hint is (tool.name not in WRITING) and tool.annotations.destructive_hint is False
         assert "no confiable" in tool.description
         parameters = set(tool.input_schema.get("properties", {}))
         assert not parameters & {"workspace_id", "workspace", "url", "base_url", "token", "user_id"}
@@ -97,7 +99,7 @@ def test_accounts_stay_masked_and_instruments_are_searched():
 @pytest.mark.parametrize(
     ("reply", "expected"),
     [(httpx.ConnectError("x"), "no responde"), (httpx.ReadTimeout("x"), "no responde"),
-     (httpx.Response(401, json={}), "ya no es válido"), (httpx.Response(403, json={}), "solo lectura"),
+     (httpx.Response(401, json={}), "ya no es válido"), (httpx.Response(403, json={}), "no permite esta consulta"),
      (httpx.Response(422, json={"fields": {"to": "Fecha inválida"}}), "to: Fecha inválida"),
      (httpx.Response(302, headers={"location": "https://malicioso.example"}), "error (302)"),
      (httpx.Response(500, text="detalle interno"), "error (500)")],
@@ -123,7 +125,7 @@ def test_invalid_parameters_never_reach_the_api(arguments):
     assert api.call("list_transactions", **arguments).is_error and api.requests == []
 
 
-def test_the_client_has_no_way_to_write():
+def test_the_client_can_only_read_and_prepare():
     public = {name for name in dir(client.Client) if not name.startswith("_")}
-    assert public == {"get"}
+    assert public == {"get", "prepare"} and client.PREPARABLE == {"/orders", "/order-proposals"}
     assert build().name == "investment-portfolio"

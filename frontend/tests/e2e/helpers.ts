@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { expect, type Page } from '@playwright/test'
 import { day } from '../../src/format'
 
@@ -5,7 +6,7 @@ export const field = (page: Page, label: string | RegExp) =>
   typeof label === 'string' ? page.getByLabel(label, { exact: true }) : page.getByLabel(label)
 
 /** Cada recorrido tiene su usuario, y por lo tanto su propio espacio. scripts/test.sh los crea. */
-export const email = (user: 'registro' | 'conciliacion' | 'valuacion' | 'tokens' | 'volumen' | 'contratos' | 'contratos-conciliacion' | 'intereses') => `${user}@${process.env.E2E_DOMAIN}`
+export const email = (user: 'registro' | 'conciliacion' | 'valuacion' | 'tokens' | 'volumen' | 'contratos' | 'contratos-conciliacion' | 'intereses' | 'limites' | 'ordenes' | 'propuestas') => `${user}@${process.env.E2E_DOMAIN}`
 
 export async function login(page: Page, user: Parameters<typeof email>[0]) {
   await page.goto('/entrar')
@@ -75,6 +76,24 @@ export async function referenceCase(page: Page, cedePayments: string[]) {
   for (const date of cedePayments) await paid(page, date).check()
   await page.getByRole('button', { name: 'Ver efecto' }).click()
   await confirm(page)
+}
+
+/** La aplicación de autenticación (RFC 6238). Cada código sirve una vez y se acepta uno antes o después del actual. */
+export function phone(secret: string) {
+  const bits = [...secret].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('')
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)))
+  let last = 0
+  return async function code(): Promise<string> {
+    const now = () => Date.now() / 30_000
+    // El anterior solo si no está por vencer
+    last = Math.max(last + 1, Math.floor(now()) - (now() % 1 < 0.7 ? 1 : 0))
+    while (Math.floor(now()) + 1 < last) await new Promise((done) => setTimeout(done, 500))
+    const counter = Buffer.alloc(8)
+    counter.writeBigUInt64BE(BigInt(last))
+    const hash = createHmac('sha1', key).update(counter).digest()
+    const value = hash.readUInt32BE(hash[19]! & 15) & 0x7fffffff
+    return String(value % 1_000_000).padStart(6, '0')
+  }
 }
 
 /** Reúne errores de la página, de Vue y bloqueos de la política de contenido. */

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Guarda en el Keychain el token de solo lectura que usa Claude. Se crea en Configuración, dentro de la aplicación.
+# Guarda en el Keychain el token que usa Claude. Se crea en Configuración, dentro de la aplicación.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 read -r -s -p "Pega el token (no se mostrará): " token; echo

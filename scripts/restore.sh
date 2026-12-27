@@ -29,3 +29,4 @@ docker compose run --rm -T restore python -m app.backup swap </dev/null
 trap - EXIT
 docker compose up -d --wait app
 echo "Listo. Inicia sesión de nuevo y crea otro token para Claude: los accesos anteriores se revocaron"
+echo "Por seguridad quedó activo el paro de órdenes. Para quitarlo, activa otra vez tu segundo factor en Configuración"

@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { api, asApiError, type ApiError, type ApiToken, type AuditEvent } from '../api/client'
 import ErrorNotice from '../components/ErrorNotice.vue'
 import FormField from '../components/FormField.vue'
+import SecondFactorCard from '../components/SecondFactorCard.vue'
 import { moment, today } from '../format'
 
 const ACTIONS: Record<string, string> = {
@@ -16,10 +17,21 @@ const ACTIONS: Record<string, string> = {
   'price.create': 'Precio capturado', 'fx_rate.create': 'Tipo de cambio capturado',
   'fx_rate.refresh': 'Tipo de cambio pedido a Banxico', 'session.login': 'Inicio de sesión', 'session.logout': 'Cierre de sesión',
   'api_token.create': 'Token creado', 'api_token.revoke': 'Token revocado',
-  'read.portfolio': 'Consultó el portafolio', 'read.income': 'Consultó dividendos', 'read.accounts': 'Consultó cuentas',
+  'second_factor.activate': 'Código de 6 dígitos activado', 'second_factor.replace': 'Código de 6 dígitos sustituido',
+  'second_factor.recover': 'Código de recuperación usado', 'second_factor.code': 'Código de 6 dígitos',
+  'second_factor.lock': 'Códigos bloqueados por 15 minutos', 'second_factor.reset': 'Código de 6 dígitos reiniciado',
+  'trading.pause': 'Paro activado', 'trading.resume': 'Paro quitado',
+  'trading.enable_real': 'Habilitar órdenes reales', 'trading.practice_reset': 'Práctica reiniciada',
+  'trading.limits': 'Límites de órdenes', 'trading.fees': 'Comisión de una cuenta', 'trading.rules': 'Reglas de inversión',
+  'trading.sale_tax_rate': 'Tasa de impuesto por venta', 'order.prepare': 'Preparar una orden',
+  'order.terms': 'Cambiar una orden', 'order.approve': 'Aprobar una orden', 'order.capture': 'Indicar una orden capturada',
+  'order.close': 'Cerrar una orden', 'order.fill': 'Registrar una ejecución',
+  'order.practice_fill': 'Simular una ejecución', 'read.portfolio': 'Consultó el portafolio', 'read.income': 'Consultó dividendos', 'read.accounts': 'Consultó cuentas',
   'read.transactions': 'Consultó movimientos', 'read.reconciliations': 'Consultó conciliaciones',
   'read.instruments': 'Buscó ETF', 'read.contracts': 'Consultó contratos',
   'read.payment_calendar': 'Consultó el calendario de pagos', 'read.interest': 'Consultó intereses',
+  'read.trading_settings': 'Consultó reglas y límites', 'read.orders': 'Consultó órdenes',
+  'read.order_proposal': 'Calculó una propuesta', 'order_proposal.prepare': 'Propuesta preparada',
 }
 
 const tokens = ref<ApiToken[]>([])
@@ -37,7 +49,7 @@ function inDays(days: number): string {
   date.setUTCDate(date.getUTCDate() + days)
   return date.toISOString().slice(0, 10)
 }
-const form = reactive({ name: 'Claude', expires: inDays(90) })
+const form = reactive({ name: 'Claude', expires: inDays(90), can_prepare: false })
 const names = computed(() => new Map(tokens.value.map((t) => [t.id, t.name])))
 
 function state(token: ApiToken): string {
@@ -69,7 +81,10 @@ const create = () => run(async () => {
   created.value = ''
   // Vence al terminar ese día en la Ciudad de México
   const expires_at = `${form.expires}T23:59:59-06:00`
-  created.value = (await api<{ token: string }>('POST', '/api-tokens', { name: form.name, expires_at })).token
+  created.value = (await api<{ token: string }>('POST', '/api-tokens', {
+    name: form.name, expires_at, can_prepare: form.can_prepare,
+  })).token
+  form.can_prepare = false
   copied.value = false
 })
 const revoke = (id: string) => run(async () => {
@@ -87,8 +102,9 @@ async function copy() {
   <section class="card" aria-labelledby="tokens-title">
     <h2 id="tokens-title">Acceso de Claude</h2>
     <p>
-      Un token permite a Claude consultar tu portafolio, nunca modificarlo. Lo que Claude consulte se envía a Anthropic
-      para responderte. No incluye evidencias ni números de cuenta completos.
+      Un token permite a Claude consultar tu portafolio y, solo si lo eliges, preparar órdenes. Nunca puede aprobarlas,
+      registrar movimientos ni cambiar tus reglas, límites o el paro. Lo que Claude consulte se envía a Anthropic para
+      responderte. No incluye evidencias ni números de cuenta completos.
     </p>
     <ErrorNotice v-if="!error?.fields.name && !error?.fields.expires_at" :error="error" />
     <div v-if="created" class="notice good" role="status">
@@ -102,10 +118,11 @@ async function copy() {
     </div>
     <div v-if="tokens.length" class="scroll">
       <table>
-        <thead><tr><th>Nombre</th><th>Estado</th><th>Vence</th><th>Último uso</th><th>Acción</th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Permiso</th><th>Estado</th><th>Vence</th><th>Último uso</th><th>Acción</th></tr></thead>
         <tbody>
           <tr v-for="t in tokens" :key="t.id">
             <th scope="row">{{ t.name }}</th>
+            <td>{{ t.can_prepare ? 'Consultar y preparar órdenes' : 'Solo consultar' }}</td>
             <td>{{ state(t) }}</td>
             <td class="nowrap">{{ moment(t.expires_at) }}</td>
             <td class="nowrap">{{ t.last_used_at ? moment(t.last_used_at) : 'Nunca' }}</td>
@@ -133,9 +150,16 @@ async function copy() {
           <input :id="id" v-model="form.expires" :aria-invalid="invalid" type="date" :min="today()" :max="inDays(365)" required />
         </FormField>
       </div>
+      <label class="check"><input v-model="form.can_prepare" type="checkbox" /> Permitir que prepare órdenes</label>
+      <p v-if="form.can_prepare" class="notice warn">
+        Claude podrá dejar órdenes en espera, hasta 20 a la vez y dentro de tus límites. Cada una necesita que la apruebes aquí
+        con tu código de 6 dígitos. No se lo escribas en una conversación.
+      </p>
       <button :disabled="busy">Crear token</button>
     </form>
   </section>
+
+  <SecondFactorCard @changed="refresh" />
 
   <section class="card" aria-labelledby="audit-title">
     <h2 id="audit-title">Actividad reciente</h2>

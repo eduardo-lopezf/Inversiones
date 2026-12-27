@@ -21,6 +21,7 @@ from app.ledger.routes import router as ledger_router
 from app.market_data.routes import router as market_data_router
 from app.portfolio.routes import router as portfolio_router
 from app.reconciliation.routes import router as reconciliation_router
+from app.trading.routes import router as trading_router
 
 CSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 HEADERS = [
@@ -70,7 +71,7 @@ def create_app() -> FastAPI:
     api = APIRouter(prefix="/api/v1")
     for router in (
         identity_router, audit_router, catalog_router, ledger_router, portfolio_router, evidence_router,
-        reconciliation_router, market_data_router, fixed_income_router,
+        reconciliation_router, market_data_router, fixed_income_router, trading_router,
     ):
         api.include_router(router)
     app.include_router(api)

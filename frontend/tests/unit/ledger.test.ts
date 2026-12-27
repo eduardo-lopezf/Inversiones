@@ -9,7 +9,7 @@ const leg = (data: Partial<Leg>): Leg => ({
 const movement = (data: Partial<Transaction>): Transaction => ({
   id: 't', account_id: 'a', type: 'BUY', trade_date: '2026-01-05', settlement_date: '2026-01-07', legs: [],
   fx_to_base: null, fx_date: null, fx_source: null, split_from: null, split_to: null, reverses_id: null,
-  reversed_by_id: null, replaces_id: null, contract_id: null, contract_alias: null, scheduled_date: null, evidence_ids: [], source: 'manual', note: null, recorded_at: '', ...data,
+  reversed_by_id: null, replaces_id: null, contract_id: null, contract_alias: null, scheduled_date: null, order_id: null, evidence_ids: [], source: 'manual', note: null, recorded_at: '', ...data,
 })
 
 describe('campos por tipo', () => {
@@ -31,6 +31,12 @@ describe('buildInput', () => {
       currency: 'MXN', amount: '1,000', quantity: '9' }
     expect(buildInput(form, undefined)).toEqual(
       { account_id: 'a', type: 'DEPOSIT', trade_date: '2026-01-05', currency: 'MXN', amount: '1000' })
+  })
+  it('conserva la orden de una compra y la omite en lo demás', () => {
+    const form = { ...emptyForm(), account_id: 'a', type: 'BUY' as const, order_id: 'o' }
+    expect(buildInput(form, 'MXN')).toHaveProperty('order_id', 'o')
+    expect(buildInput({ ...form, type: 'DEPOSIT' }, 'MXN')).not.toHaveProperty('order_id')
+    expect(toForm(movement({ order_id: 'o' })).order_id).toBe('o')
   })
   it('omite la moneda del saldo inicial sin efectivo', () => {
     const form = { ...emptyForm(), account_id: 'a', trade_date: '2026-01-05', listing_id: 'l', quantity: '1',

@@ -45,6 +45,16 @@ load_backup_key() {
   export INV_BACKUP_KEY
 }
 
+# De ella se deriva la clave del segundo factor. No va en los respaldos: sin ella, los códigos dejan de funcionar
+load_master_key() {
+  INV_MASTER_KEY="$(keychain_get master-key || true)"
+  if [ -z "$INV_MASTER_KEY" ]; then
+    INV_MASTER_KEY="$(openssl rand -hex 32)"
+    keychain_set master-key "$INV_MASTER_KEY"
+  fi
+  export INV_MASTER_KEY
+}
+
 load_secrets() {
   for name in db-superuser db-app db-migrator db-backup; do
     value="$(keychain_get "$name")" || value=""
@@ -55,4 +65,6 @@ load_secrets() {
   # Opcional: vacío significa sin token
   INV_BANXICO_TOKEN="$(keychain_get banxico-token || true)"
   export INV_BANXICO_TOKEN
+  # Las instalaciones anteriores no la tienen: se crea al iniciar
+  load_master_key
 }

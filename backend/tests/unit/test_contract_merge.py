@@ -15,7 +15,8 @@ def test_nothing_can_be_defined_twice(extra):
         merge({"a": {"x": 1}, "enum": ["A"]}, extra)
 
 
-def test_the_effective_contract_has_both_deliveries():
+def test_the_effective_contract_has_every_delivery():
     schemas = contract()["components"]["schemas"]
+    assert "order_id" in schemas["Transaction"]["properties"]
     assert {"BUY", "PLACEMENT"} <= set(schemas["TransactionType"]["enum"])
-    assert {"/portfolio", "/contracts"} <= set(contract()["paths"])
+    assert {"/portfolio", "/contracts", "/orders"} <= set(contract()["paths"])

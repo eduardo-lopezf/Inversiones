@@ -36,6 +36,8 @@ class Entry:
     contract_id: uuid.UUID | None = None
     # Fecha programada que cubre un pago
     scheduled_date: date | None = None
+    # Orden que se ejecutó
+    order_id: uuid.UUID | None = None
     id: uuid.UUID | None = None
     sequence: int = 0
 

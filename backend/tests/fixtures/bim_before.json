@@ -1,0 +1,667 @@
+{
+ "portfolio": {
+  "as_of": "2026-04-16",
+  "base_currency": "MXN",
+  "complete": true,
+  "missing": [],
+  "total_mxn": "253979.94",
+  "securities_mxn": "0",
+  "fixed_income_mxn": "120000",
+  "cash_mxn": "133979.94",
+  "includes_cash": true,
+  "cost_mxn": "0",
+  "unrealized_gain_mxn": "0",
+  "unrealized_return_pct": null,
+  "fx": null,
+  "positions": [],
+  "cash": [
+   {
+    "currency": "MXN",
+    "total": "133979.94",
+    "available": "133979.94",
+    "value_mxn": "133979.94"
+   }
+  ],
+  "contracts": [
+   {
+    "product": "CEDE",
+    "alias": "CEDE enero",
+    "status": "active",
+    "currency": "MXN",
+    "principal": "120000",
+    "value_mxn": "120000",
+    "accrued_interest": "30",
+    "maturity_date": "2027-01-15"
+   }
+  ],
+  "exposure": [],
+  "reconciliation": [
+   {
+    "alias": "BIM",
+    "status": "differences",
+    "as_of": "2026-04-16"
+   }
+  ]
+ },
+ "contracts": [
+  {
+   "product": "PRLV",
+   "alias": "PRLV enero",
+   "masked_number": null,
+   "currency": "MXN",
+   "status": "finished",
+   "principal": "0",
+   "initial_principal": "100000",
+   "terms": {
+    "annual_rate": "0.1",
+    "start_date": "2026-01-15",
+    "payment_dates": [
+     "2026-04-16"
+    ],
+    "interest_basis": 360,
+    "withholding_basis": 365
+   },
+   "maturity_date": "2026-04-16",
+   "history_complete": true,
+   "accrued_interest": "0",
+   "missing": [],
+   "schedule": [
+    {
+     "scheduled_date": "2026-04-16",
+     "status": "paid",
+     "is_maturity": true,
+     "principal": "0",
+     "estimate": {
+      "gross": "2527.78",
+      "withholding": "224.38",
+      "net": "2303.4"
+     },
+     "paid": {
+      "paid_on": "2026-04-16",
+      "principal": "100000",
+      "gross": "2527.78",
+      "withholding": "224.38",
+      "net": "2303.4",
+      "gross_difference": "0",
+      "withholding_difference": "0"
+     }
+    }
+   ]
+  },
+  {
+   "product": "CEDE",
+   "alias": "CEDE enero",
+   "masked_number": null,
+   "currency": "MXN",
+   "status": "active",
+   "principal": "120000",
+   "initial_principal": "120000",
+   "terms": {
+    "annual_rate": "0.09",
+    "start_date": "2026-01-15",
+    "payment_dates": [
+     "2026-02-15",
+     "2026-03-15",
+     "2026-04-15",
+     "2026-05-15",
+     "2026-06-15",
+     "2026-07-15",
+     "2026-08-15",
+     "2026-09-15",
+     "2026-10-15",
+     "2026-11-15",
+     "2026-12-15",
+     "2027-01-15"
+    ],
+    "interest_basis": 360,
+    "withholding_basis": 365
+   },
+   "maturity_date": "2027-01-15",
+   "history_complete": true,
+   "accrued_interest": "30",
+   "missing": [],
+   "schedule": [
+    {
+     "scheduled_date": "2026-02-15",
+     "status": "paid",
+     "is_maturity": false,
+     "principal": "0",
+     "estimate": {
+      "gross": "930",
+      "withholding": "91.73",
+      "net": "838.27"
+     },
+     "paid": {
+      "paid_on": "2026-02-15",
+      "principal": "0",
+      "gross": "930",
+      "withholding": "91.73",
+      "net": "838.27",
+      "gross_difference": "0",
+      "withholding_difference": "0"
+     }
+    },
+    {
+     "scheduled_date": "2026-03-15",
+     "status": "overdue",
+     "is_maturity": false,
+     "principal": "0",
+     "estimate": {
+      "gross": "840",
+      "withholding": "82.85",
+      "net": "757.15"
+     },
+     "paid": null
+    },
+    {
+     "scheduled_date": "2026-04-15",
+     "status": "paid",
+     "is_maturity": false,
+     "principal": "0",
+     "estimate": {
+      "gross": "930",
+      "withholding": "91.73",
+      "net": "838.27"
+     },
+     "paid": {
+      "paid_on": "2026-04-15",
+      "principal": "0",
+      "gross": "930",
+      "withholding": "91.73",
+      "net": "838.27",
+      "gross_difference": "0",
+      "withholding_difference": "0"
+     }
+    },
+    {
+     "scheduled_date": "2026-05-15",
+     "status": "expected",
+     "is_maturity": false,
+     "principal": "0",
+     "estimate": {
+      "gross": "900",
+      "withholding": "88.77",
+      "net": "811.23"
+     },
+     "paid": null
+    },
+    {
+     "scheduled_date": "2026-06-15",
+     "status": "expected",
+     "is_maturity": false,
+     "principal": "0",
+     "estimate": {
+      "gross": "930",
+      "withholding": "91.73",
+      "net": "838.27"
+     },
+     "paid": null
+    },
+    {
+     "scheduled_date": "2026-07-15",
+     "status": "expected",
+     "is_maturity": false,
+     "principal": "0",
+     "estimate": {
+      "gross": "900",
+      "withholding": "88.77",
+      "net": "811.23"
+     },
+     "paid": null
+    },
+    {
+     "scheduled_date": "2026-08-15",
+     "status": "expected",
+     "is_maturity": false,
+     "principal": "0",
+     "estimate": {
+      "gross": "930",
+      "withholding": "91.73",
+      "net": "838.27"
+     },
+     "paid": null
+    },
+    {
+     "scheduled_date": "2026-09-15",
+     "status": "expected",
+     "is_maturity": false,
+     "principal": "0",
+     "estimate": {
+      "gross": "930",
+      "withholding": "91.73",
+      "net": "838.27"
+     },
+     "paid": null
+    },
+    {
+     "scheduled_date": "2026-10-15",
+     "status": "expected",
+     "is_maturity": false,
+     "principal": "0",
+     "estimate": {
+      "gross": "900",
+      "withholding": "88.77",
+      "net": "811.23"
+     },
+     "paid": null
+    },
+    {
+     "scheduled_date": "2026-11-15",
+     "status": "expected",
+     "is_maturity": false,
+     "principal": "0",
+     "estimate": {
+      "gross": "930",
+      "withholding": "91.73",
+      "net": "838.27"
+     },
+     "paid": null
+    },
+    {
+     "scheduled_date": "2026-12-15",
+     "status": "expected",
+     "is_maturity": false,
+     "principal": "0",
+     "estimate": {
+      "gross": "900",
+      "withholding": "88.77",
+      "net": "811.23"
+     },
+     "paid": null
+    },
+    {
+     "scheduled_date": "2027-01-15",
+     "status": "expected",
+     "is_maturity": true,
+     "principal": "120000",
+     "estimate": {
+      "gross": "930",
+      "withholding": "81.6",
+      "net": "848.4"
+     },
+     "paid": null
+    }
+   ]
+  }
+ ],
+ "calendar": {
+  "items": [
+   {
+    "scheduled_date": "2026-02-15",
+    "status": "paid",
+    "is_maturity": false,
+    "principal": "0",
+    "estimate": {
+     "gross": "930",
+     "withholding": "91.73",
+     "net": "838.27"
+    },
+    "paid": {
+     "paid_on": "2026-02-15",
+     "principal": "0",
+     "gross": "930",
+     "withholding": "91.73",
+     "net": "838.27",
+     "gross_difference": "0",
+     "withholding_difference": "0"
+    },
+    "alias": "CEDE enero",
+    "product": "CEDE"
+   },
+   {
+    "scheduled_date": "2026-04-15",
+    "status": "paid",
+    "is_maturity": false,
+    "principal": "0",
+    "estimate": {
+     "gross": "930",
+     "withholding": "91.73",
+     "net": "838.27"
+    },
+    "paid": {
+     "paid_on": "2026-04-15",
+     "principal": "0",
+     "gross": "930",
+     "withholding": "91.73",
+     "net": "838.27",
+     "gross_difference": "0",
+     "withholding_difference": "0"
+    },
+    "alias": "CEDE enero",
+    "product": "CEDE"
+   },
+   {
+    "scheduled_date": "2026-04-16",
+    "status": "paid",
+    "is_maturity": true,
+    "principal": "0",
+    "estimate": {
+     "gross": "2527.78",
+     "withholding": "224.38",
+     "net": "2303.4"
+    },
+    "paid": {
+     "paid_on": "2026-04-16",
+     "principal": "100000",
+     "gross": "2527.78",
+     "withholding": "224.38",
+     "net": "2303.4",
+     "gross_difference": "0",
+     "withholding_difference": "0"
+    },
+    "alias": "PRLV enero",
+    "product": "PRLV"
+   }
+  ],
+  "totals": {
+   "principal": "0",
+   "gross": "8160",
+   "withholding": "804.85",
+   "net": "7355.15"
+  }
+ },
+ "interest": {
+  "from": "2026-01-01",
+  "to": "2026-12-31",
+  "currency": "MXN",
+  "items": [
+   {
+    "gross": "1860",
+    "withholding": "183.46",
+    "net": "1676.54",
+    "alias": "CEDE enero",
+    "product": "CEDE",
+    "year": 2026
+   },
+   {
+    "gross": "2527.78",
+    "withholding": "224.38",
+    "net": "2303.4",
+    "alias": "PRLV enero",
+    "product": "PRLV",
+    "year": 2026
+   }
+  ],
+  "years": [
+   {
+    "gross": "4387.78",
+    "withholding": "407.84",
+    "net": "3979.94",
+    "year": 2026
+   }
+  ],
+  "total": {
+   "gross": "4387.78",
+   "withholding": "407.84",
+   "net": "3979.94"
+  }
+ },
+ "certificates": [
+  {
+   "year": 2026,
+   "currency": "MXN",
+   "nominal_interest": "5227.78",
+   "withholding": "500",
+   "recorded_interest": "4387.78",
+   "recorded_withholding": "407.84",
+   "interest_difference": "840",
+   "withholding_difference": "92.16",
+   "history_complete": true
+  }
+ ],
+ "transactions": {
+  "items": [
+   {
+    "type": "REDEMPTION",
+    "trade_date": "2026-04-16",
+    "settlement_date": "2026-04-16",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "contract_alias": "PRLV enero",
+    "scheduled_date": "2026-04-16",
+    "legs": [
+     {
+      "kind": "CONTRACT",
+      "category": "principal",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-100000",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "principal",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "100000",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "income",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "2527.78",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "withholding",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-224.38",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "INTEREST",
+    "trade_date": "2026-04-15",
+    "settlement_date": "2026-04-15",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "contract_alias": "CEDE enero",
+    "scheduled_date": "2026-04-15",
+    "legs": [
+     {
+      "kind": "CASH",
+      "category": "income",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "930",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "withholding",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-91.73",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "INTEREST",
+    "trade_date": "2026-02-15",
+    "settlement_date": "2026-02-15",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "contract_alias": "CEDE enero",
+    "scheduled_date": "2026-02-15",
+    "legs": [
+     {
+      "kind": "CASH",
+      "category": "income",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "930",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "withholding",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-91.73",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "PLACEMENT",
+    "trade_date": "2026-01-15",
+    "settlement_date": "2026-01-15",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "contract_alias": "CEDE enero",
+    "scheduled_date": null,
+    "legs": [
+     {
+      "kind": "CONTRACT",
+      "category": "principal",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "120000",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "principal",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-120000",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "PLACEMENT",
+    "trade_date": "2026-01-15",
+    "settlement_date": "2026-01-15",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "contract_alias": "PRLV enero",
+    "scheduled_date": null,
+    "legs": [
+     {
+      "kind": "CONTRACT",
+      "category": "principal",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "100000",
+      "cost_amount": null
+     },
+     {
+      "kind": "CASH",
+      "category": "principal",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "-100000",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   },
+   {
+    "type": "DEPOSIT",
+    "trade_date": "2026-01-15",
+    "settlement_date": "2026-01-15",
+    "fx_to_base": null,
+    "fx_date": null,
+    "fx_source": null,
+    "split_from": null,
+    "split_to": null,
+    "contract_alias": null,
+    "scheduled_date": null,
+    "legs": [
+     {
+      "kind": "CASH",
+      "category": "transfer",
+      "market": null,
+      "ticker": null,
+      "quantity": null,
+      "currency": "MXN",
+      "amount": "250000",
+      "cost_amount": null
+     }
+    ],
+    "source": "manual",
+    "note": null
+   }
+  ],
+  "next_cursor": null
+ },
+ "reconciliations": [
+  {
+   "as_of": "2026-04-16",
+   "status": "differences",
+   "items": [
+    {
+     "kind": "CONTRACT",
+     "currency": "MXN",
+     "label": "CEDE enero",
+     "observed": "120000",
+     "calculated": "120000",
+     "difference": "0"
+    },
+    {
+     "kind": "CASH_TOTAL",
+     "currency": "MXN",
+     "label": "Efectivo total MXN",
+     "observed": "134737.09",
+     "calculated": "133979.94",
+     "difference": "757.15"
+    }
+   ]
+  }
+ ]
+}

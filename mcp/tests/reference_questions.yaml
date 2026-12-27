@@ -1,5 +1,6 @@
-# Preguntas de Banamex (001) y de renta fija (002), diez de cada una, con su herramienta y la cifra esperada, sobre el caso de referencia de quickstart.md.
+# Preguntas de Banamex (001), de renta fija (002) y de órdenes (003), diez de cada una, con su herramienta y la cifra esperada, sobre el caso de referencia de quickstart.md.
 # `value` es la ruta dentro de data; `dashboard` es la misma cifra en la consulta que usa la pantalla.
+# ACCOUNT se sustituye por la cuenta del caso de órdenes.
 - question: ¿Cuánto vale mi portafolio?
   tool: get_portfolio
   arguments: {as_of: "2026-01-09"}
@@ -130,3 +131,73 @@
   value: items.0.scheduled_date
   expected: "2026-04-15"
   dashboard: {path: /transactions, params: {type: "INTEREST"}, value: items.0.scheduled_date}
+- question: ¿Cuál es mi máximo por orden?
+  feature: órdenes
+  tool: get_trading_settings
+  arguments: {}
+  value: limits.max_order_mxn
+  expected: "10000"
+  dashboard: {path: /trading-settings, params: {}, value: limits.max_order_mxn}
+- question: ¿Cuánto me queda para operar este mes?
+  feature: órdenes
+  tool: get_trading_settings
+  arguments: {}
+  value: usage.0.left_month_mxn
+  expected: "15000"
+  dashboard: {path: /trading-settings, params: {}, value: usage.0.left_month_mxn}
+- question: ¿Qué comisión tengo registrada?
+  feature: órdenes
+  tool: get_trading_settings
+  arguments: {}
+  value: fees.0.commission_rate
+  expected: "0.0025"
+  dashboard: {path: /trading-settings, params: {}, value: fees.0.commission_rate}
+- question: ¿Qué porcentaje quiero tener en AAA?
+  feature: órdenes
+  tool: get_trading_settings
+  arguments: {}
+  value: rules.0.targets.0.weight
+  expected: "60"
+  dashboard: {path: /trading-settings, params: {}, value: rules.0.targets.0.weight}
+- question: ¿Cuántos títulos compraría con mi aportación?
+  feature: órdenes
+  tool: preview_order_proposal
+  arguments: {account_id: ACCOUNT, kind: CONTRIBUTION, mode: real}
+  value: orders.0.quantity
+  expected: "19"
+  dashboard: {path: /order-proposal, params: {account_id: ACCOUNT, kind: CONTRIBUTION, mode: real}, value: orders.0.quantity}
+- question: ¿Cuánto me sobraría de la aportación?
+  feature: órdenes
+  tool: preview_order_proposal
+  arguments: {account_id: ACCOUNT, kind: CONTRIBUTION, mode: real}
+  value: leftover
+  expected: "472.45"
+  dashboard: {path: /order-proposal, params: {account_id: ACCOUNT, kind: CONTRIBUTION, mode: real}, value: leftover}
+- question: ¿Cuántos títulos vendería para rebalancear?
+  feature: órdenes
+  tool: preview_order_proposal
+  arguments: {account_id: ACCOUNT, kind: REBALANCE, mode: real}
+  value: orders.0.quantity
+  expected: "40"
+  dashboard: {path: /order-proposal, params: {account_id: ACCOUNT, kind: REBALANCE, mode: real}, value: orders.0.quantity}
+- question: ¿Cuánto ganaría con esa venta?
+  feature: órdenes
+  tool: preview_order_proposal
+  arguments: {account_id: ACCOUNT, kind: REBALANCE, mode: real}
+  value: orders.0.sale_estimate.gain
+  expected: "1971"
+  dashboard: {path: /order-proposal, params: {account_id: ACCOUNT, kind: REBALANCE, mode: real}, value: orders.0.sale_estimate.gain}
+- question: ¿De cuántos títulos es la orden que espera mi aprobación?
+  feature: órdenes
+  tool: list_orders
+  arguments: {mode: practice, status: prepared}
+  value: items.0.quantity
+  expected: "10"
+  dashboard: {path: /orders, params: {mode: practice, status: prepared}, value: items.0.quantity}
+- question: ¿Cuánto costaría esa orden?
+  feature: órdenes
+  tool: list_orders
+  arguments: {mode: practice, status: prepared}
+  value: items.0.cost.total
+  expected: "5014.5"
+  dashboard: {path: /orders, params: {mode: practice, status: prepared}, value: items.0.cost.total}

@@ -66,6 +66,18 @@ summary { cursor: pointer; margin-bottom: 1rem; }
 .figures dt { font-size: 0.875rem; color: var(--muted); }
 .figures dd { margin: 0; font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .figures > div { padding: 0.25rem 0; }
+dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 0.5rem; padding: 1.25rem;
+  width: min(32rem, calc(100vw - 2rem)); }
+dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+.terms { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1rem; margin: 0.75rem 0; }
+.terms dt { color: var(--muted); }
+.terms dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.qr { width: 13rem; height: 13rem; background: #fff; color: #000; border-radius: 0.375rem; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0 1rem; margin: 0 0 1rem;
+  border: 0; padding: 0; }
+.checks legend { font-size: 0.875rem; padding: 0; }
+.checks .check { margin: 0.25rem 0; }
+.practice { border-style: dashed; border-width: 2px; }
 input.price { min-width: 8rem; }
 tfoot th, tfoot td { font-weight: 600; }
 .struck td { color: var(--muted); }

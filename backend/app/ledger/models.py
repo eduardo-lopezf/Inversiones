@@ -43,6 +43,7 @@ class Transaction(Base):
     split_from: Mapped[Decimal | None] = mapped_column(Money)
     split_to: Mapped[Decimal | None] = mapped_column(Money)
     contract_id: Mapped[uuid.UUID | None]
+    order_id: Mapped[uuid.UUID | None]
     scheduled_date: Mapped[date | None]
     reverses_id: Mapped[uuid.UUID | None]
     replaces_id: Mapped[uuid.UUID | None]
@@ -51,7 +52,7 @@ class Transaction(Base):
     connector_version: Mapped[str | None]
     note: Mapped[str | None]
     recorded_by: Mapped[uuid.UUID]
-    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.clock_timestamp())
     legs: Mapped[list[TransactionLeg]] = relationship(order_by="TransactionLeg.position")
 
 
@@ -81,6 +82,7 @@ class TransactionDraft(Base):
     payload: Mapped[dict] = mapped_column(JSONB)
     effect: Mapped[dict] = mapped_column(JSONB)
     warnings: Mapped[list[str]] = mapped_column(JSONB)
+    deviations: Mapped[list[str]] = mapped_column(JSONB)
     possible_duplicates: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID))
     status: Mapped[str] = mapped_column(default="pending")
     transaction_id: Mapped[uuid.UUID | None]

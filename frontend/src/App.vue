@@ -16,6 +16,8 @@ async function logout() {
       <RouterLink to="/">Portafolio</RouterLink>
       <RouterLink to="/contratos">Contratos</RouterLink>
       <RouterLink to="/intereses">Intereses</RouterLink>
+      <RouterLink to="/ordenes">Órdenes</RouterLink>
+      <RouterLink to="/reglas">Reglas y límites</RouterLink>
       <RouterLink to="/capturar">Capturar</RouterLink>
       <RouterLink to="/movimientos">Movimientos</RouterLink>
       <RouterLink to="/conciliar">Conciliar</RouterLink>

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Servidor MCP de solo lectura. Lo inicia Claude Code; la salida estándar es solo para el protocolo.
+# Servidor MCP: consulta y, con permiso, prepara órdenes. Nunca aprueba. Lo inicia Claude Code; la salida estándar es solo para el protocolo.
 set -euo pipefail
 # Claude puede iniciarlo sin la ruta donde está uv
 export PATH="$HOME/.local/bin:$PATH"

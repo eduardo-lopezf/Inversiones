@@ -1,15 +1,20 @@
 """Respaldo y restauración con los scripts reales, en un proyecto de Compose y un Keychain desechables (SC-008)."""
 
+import base64
 import os
 import secrets
 import shutil
 import subprocess
+import time
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 
+from app.identity import totp
 from tests.contracts_api import cede, prlv
 
 ROOT = Path(__file__).parents[3]
@@ -18,7 +23,8 @@ PORT = 8423
 ORIGIN = f"http://127.0.0.1:{PORT}"
 PASSWORD = "una frase ficticia larga"
 PNG = b"\x89PNG\r\n\x1a\n" + b"evidencia ficticia"
-SECRETS = ("db-superuser", "db-app", "db-migrator", "db-backup")
+SECRETS = ("db-superuser", "db-app", "db-migrator", "db-backup", "master-key")
+TRADING_PATHS = ("/orders", "/trading-settings")
 
 pytestmark = pytest.mark.skipif("BACKUP_TESTS" not in os.environ, reason="scripts/test.sh las ejecuta aparte")
 
@@ -76,6 +82,47 @@ def record(client, account, type_, day, **fields):
     body = {"account_id": account, "type": type_, "trade_date": day, **fields}
     draft = ok(client.post("/transaction-drafts", json=body))
     return ok(client.post(f"/transaction-drafts/{draft['id']}/confirm", json={}))
+
+
+class Phone:
+    """La aplicación de autenticación, con el reloj real: cada activación permite tres códigos sin esperar."""
+
+    def __init__(self, client, **proof):
+        self.client, self.offset = client, -2
+        started = ok(client.post("/second-factor", json={"password": PASSWORD, **proof}))
+        self.secret = started["secret"]
+        self.key = base64.b32decode(self.secret + "=" * (-len(self.secret) % 8))
+        confirmed = ok(client.post("/second-factor/confirm", json={"code": self.code()}))
+        self.recovery_codes = confirmed["recovery_codes"]
+
+    def code(self) -> str:
+        self.offset += 1
+        return totp.code_at(self.key, totp.step_at(time.time()) + self.offset)
+
+
+def add_trading(client, account, listing) -> dict:
+    """Límites, comisión, reglas y una orden aprobada. El teléfono se cambió con un código de recuperación."""
+    lost = Phone(client)
+    used = lost.recovery_codes[0]
+    phone = Phone(client, recovery_code=used)
+    today = datetime.now(UTC).astimezone(ZoneInfo("America/Mexico_City")).date().isoformat()
+    ok(client.post("/prices", json={"listing_id": listing, "price_date": today, "value": "130", "source": "Bancanet"}))
+    ok(client.post("/trading-limits", json={"max_order_mxn": "5000", "max_month_mxn": "9000", "max_price_age_days": 7,
+                                            "listing_ids": [listing], "code": phone.code()}))
+    ok(client.post("/trading-fees", json={"account_id": account, "commission_rate": "0.0025", "vat_rate": "0.16"}))
+    ok(client.post("/investment-rules", json={
+        "account_id": account, "currency": "MXN", "tolerance": "5", "allow_sells": False, "contribution_amount": "1000",
+        "contribution_days": [], "targets": [{"listing_id": listing, "weight": "100"}]}))
+    prepared = ok(client.post("/order-proposals", json={
+        "request_id": "respaldo-1", "account_id": account, "kind": "CONTRIBUTION", "mode": "practice"}))
+    [order] = prepared["orders"]
+    approval = {"terms_id": order["terms_id"], "code": phone.code()}
+    assert ok(client.post(f"/orders/{order['id']}/approve", json=approval))["status"] == "approved"
+    return {"lost": lost, "phone": phone, "used": used, "order": order["id"]}
+
+
+def trading_state(client) -> dict:
+    return {path: ok(client.get(path)) for path in TRADING_PATHS}
 
 
 def state(client) -> dict:
@@ -140,6 +187,7 @@ def saved(installation):
     ok(client.post("/reconciliations", json={
         "account_id": bim, "as_of": "2026-04-30", "securities": [], "cash": [{"currency": "MXN", "total": "134737.09"}],
         "contracts": [{"contract_id": contract["id"], "principal": "120000"}]}))
+    trading = add_trading(client, account, listing)
     before = state(client)
     assert before["evidence"] == {evidence: PNG, proof: pdf}
     assert before["/interest?from=2026-01-01&to=2026-12-31"]["total"]["withholding"] == "490.69"
@@ -147,16 +195,28 @@ def saved(installation):
     result = installation.script("backup")
     [file] = installation.files()
     return {"client": client, "email": email, "account": account, "before": before, "file": file,
-            "output": result.stdout}
+            "output": result.stdout, "trading": trading, "orders": trading_state(client)}
 
 
 def test_the_backup_is_encrypted_private_and_warns_about_the_key(installation, saved):
     content = saved["file"].read_bytes()
     assert content.startswith(b"age-encryption.org/v1")
-    assert b"nota privada" not in content and b"PNG" not in content
+    # La evidencia completa: tres bytes sueltos como "PNG" aparecen por azar en un archivo cifrado
+    assert b"nota privada" not in content and PNG not in content and b"evidencia ficticia" not in content
     assert saved["file"].stat().st_mode & 0o077 == 0
     assert "2 cuenta(s), 10 movimiento(s), 2 contrato(s) y 2 evidencia(s)" in saved["output"]
     assert "backup-key.sh" in saved["output"] and "AGE-SECRET" not in saved["output"]
+
+
+def test_the_second_factor_key_is_not_in_the_database(installation, saved):
+    """El respaldo es un volcado de la base: lo que no esté aquí, tampoco está en él."""
+    dump = installation.compose("exec", "-T", "database", "pg_dump", "-U", "postgres", "--data-only", "inversiones")
+    assert "second_factor" in dump.stdout
+    for phone in (saved["trading"]["lost"], saved["trading"]["phone"]):
+        for private in (phone.secret, phone.key.hex(), *phone.recovery_codes,
+                        *(c.replace("-", "") for c in phone.recovery_codes)):
+            assert private not in dump.stdout
+    assert installation.env["INV_MASTER_KEY"] not in dump.stdout
 
 
 def test_restore_check_is_identical_and_leaves_nothing(installation, saved):
@@ -210,6 +270,32 @@ def test_restore_needs_confirmation_and_a_file(installation, saved):
     assert len(installation.files()) == 1
 
 
+def check_that_nothing_authorized_revives(client, saved):
+    """SC-009: órdenes, límites y reglas idénticos, con paro y sin aprobaciones ni segundo factor vigentes."""
+    trading, before, after = saved["trading"], saved["orders"], trading_state(client)
+    assert after["/trading-settings"]["paused"] and not before["/trading-settings"]["paused"]
+    for name in ("limits", "fees", "rules", "practice", "real_enabled"):
+        assert after["/trading-settings"][name] == before["/trading-settings"][name]
+    [order], [approved] = after["/orders"]["items"], before["/orders"]["items"]
+    assert (approved["status"], order["status"]) == ("approved", "prepared")
+    calculated = {"status", "approved_at", "can_capture", "issues", "passed_checks", "reserved_cash"}
+    assert {k: v for k, v in order.items() if k not in calculated} == {
+        k: v for k, v in approved.items() if k not in calculated}
+    history = ok(client.get(f"/orders/{trading['order']}"))["history"]
+    assert [h["kind"] for h in history] == ["PREPARED", "APPROVED"]
+
+    resume = {"kind": "RESUME", "code": trading["phone"].code()}
+    assert client.post("/trading-control", json=resume).json()["code"] == "second_factor_required"
+    assert ok(client.get("/second-factor"))["active"] is False
+    new = Phone(client)
+    # Con uno activo se pide una prueba, y las anteriores ya no sirven
+    for old in (trading["used"], trading["phone"].recovery_codes[1]):
+        rejected = client.post("/second-factor", json={"password": PASSWORD, "recovery_code": old})
+        assert (rejected.status_code, rejected.json()["code"]) == (422, "invalid_code")
+    assert not ok(client.post("/trading-control", json={"kind": "RESUME", "code": new.code()}))["paused"]
+    assert ok(client.get(f"/orders/{trading['order']}"))["status"] == "prepared"
+
+
 def test_restore_recovers_everything_after_backing_up_the_current_state(installation, saved):
     client = saved["client"]
     expires = {"name": "Claude", "expires_at": "2027-06-01T00:00:00Z"}
@@ -225,6 +311,7 @@ def test_restore_recovers_everything_after_backing_up_the_current_state(installa
     assert httpx.get(f"{ORIGIN}/api/v1/accounts", headers={"Authorization": f"Bearer {token}"}).status_code == 401
     client = installation.login(saved["email"])
     assert state(client) == saved["before"]
+    check_that_nothing_authorized_revives(client, saved)
     # La base restaurada conserva permisos y sigue aceptando capturas
     record(client, saved["account"], "DEPOSIT", "2026-01-08", currency="MXN", amount="1")
 
@@ -301,6 +388,9 @@ def test_a_backup_from_before_fixed_income_is_upgraded(installation, saved, tmp_
     [position], [cash] = portfolio["positions"], portfolio["cash"]
     assert (position["quantity"], position["cost"], cash["total"]) == ("10", "1000", "5000")
     assert schema(installation, "inversiones") == schema(installation, "nueva")
+    # Es anterior a las órdenes: no hay nada que detener
+    settings = ok(client.get("/trading-settings"))
+    assert (settings["paused"], settings["limits"], settings["real_enabled"]) == (False, None, False)
     # Y ya acepta contratos
     bim = ok(client.post("/accounts", json={"institution_code": "BIM", "alias": "Plazo"}))["id"]
     record(client, bim, "DEPOSIT", "2026-01-15", currency="MXN", amount="250000")

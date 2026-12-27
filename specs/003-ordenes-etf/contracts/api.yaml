@@ -1,0 +1,660 @@
+# Fragmento que se combina con los de 001 y 002 (002/research.md R10): los objetos se unen, las listas se
+# concatenan y repetir un valor simple es un error.
+# Solo las rutas que declaran apiToken aceptan tokens; las dos de escritura exigen además can_prepare.
+paths:
+  /second-factor:
+    get:
+      summary: Estado del segundo factor, sin su clave
+      responses:
+        '200':
+          description: Estado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [active, activated_at, locked_until, recovery_codes_left]
+                properties:
+                  active: {type: boolean}
+                  activated_at: {type: [string, 'null'], format: date-time}
+                  locked_until: {type: [string, 'null'], format: date-time}
+                  recovery_codes_left: {type: integer}
+    post:
+      summary: Empezar la activación. Exige contraseña y, si ya hay un factor, su código o uno de recuperación
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: {type: string, maxLength: 1024}
+                code: {$ref: '#/components/schemas/Code'}
+                recovery_code: {type: string, maxLength: 40}
+      responses:
+        '201':
+          description: Clave para la aplicación de autenticación. Solo se muestra aquí y vence en 10 minutos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secret, qr, expires_at]
+                properties:
+                  secret: {type: string}
+                  qr: {type: array, items: {type: string, pattern: '^[01]+$'}, description: Filas del código QR}
+                  expires_at: {type: string, format: date-time}
+        '401': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+  /second-factor/confirm:
+    post:
+      summary: Activar con el primer código; reemplaza al factor anterior
+      requestBody: {$ref: '#/components/requestBodies/CodeOnly'}
+      responses:
+        '200':
+          description: Códigos de recuperación. Solo se muestran aquí
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recovery_codes]
+                properties:
+                  recovery_codes: {type: array, minItems: 10, maxItems: 10, items: {type: string}}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+  /trading-settings:
+    get:
+      summary: Límites, consumo del mes, comisiones, reglas y paro
+      security: [{session: []}, {apiToken: []}]
+      responses:
+        '200':
+          description: Configuración vigente
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TradingSettings'}
+  /trading-control:
+    post:
+      summary: Activar o quitar el paro, habilitar órdenes reales o reiniciar la práctica
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                kind: {type: string, enum: [PAUSE, RESUME, ENABLE_REAL, PRACTICE_RESET]}
+                code: {$ref: '#/components/schemas/Code'}
+      responses:
+        '200':
+          description: Configuración vigente
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TradingSettings'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+  /trading-limits:
+    post:
+      summary: Registrar límites. Ampliarlos exige código; lo decide el servidor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Limits'}
+                - {type: object, properties: {code: {$ref: '#/components/schemas/Code'}}}
+      responses:
+        '200':
+          description: Configuración vigente
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TradingSettings'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+  /trading-fees:
+    post:
+      summary: Registrar la comisión y el IVA de una cuenta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Fees'}
+      responses:
+        '200':
+          description: Configuración vigente
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TradingSettings'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /investment-rules:
+    post:
+      summary: Registrar las reglas de una cuenta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Rules'}
+      responses:
+        '200':
+          description: Configuración vigente
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TradingSettings'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /sale-tax-rates:
+    post:
+      summary: Registrar la tasa para estimar el impuesto de una venta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SaleTaxRate'}
+      responses:
+        '200':
+          description: Configuración vigente
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TradingSettings'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /order-proposal:
+    get:
+      summary: Calcular una propuesta sin guardar nada
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {name: account_id, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: kind, in: query, required: true, schema: {$ref: '#/components/schemas/ProposalKind'}}
+        - {name: mode, in: query, required: true, schema: {$ref: '#/components/schemas/OrderMode'}}
+        - {name: amount, in: query, schema: {$ref: '#/components/schemas/Decimal'}}
+      responses:
+        '200':
+          description: Propuesta
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Proposal'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /order-proposals:
+    post:
+      summary: Preparar las órdenes de una propuesta, todas o ninguna
+      security: [{session: []}, {apiToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_id, account_id, kind, mode]
+              properties:
+                request_id: {$ref: '#/components/schemas/RequestId'}
+                account_id: {type: string, format: uuid}
+                kind: {$ref: '#/components/schemas/ProposalKind'}
+                mode: {$ref: '#/components/schemas/OrderMode'}
+                amount: {$ref: '#/components/schemas/Decimal'}
+                rationale: {type: string, maxLength: 500}
+      responses:
+        '201':
+          description: Propuesta y sus órdenes; repetir la petición devuelve las mismas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposal, orders]
+                properties:
+                  proposal: {$ref: '#/components/schemas/Proposal'}
+                  orders: {type: array, items: {$ref: '#/components/schemas/Order'}}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /orders:
+    get:
+      summary: Listar órdenes, de la más reciente a la más antigua
+      security: [{session: []}, {apiToken: []}]
+      parameters:
+        - {name: mode, in: query, schema: {$ref: '#/components/schemas/OrderMode'}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/OrderStatus'}}
+        - {name: account_id, in: query, schema: {type: string, format: uuid}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: Órdenes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Order'}}
+                  next_cursor: {type: [string, 'null']}
+        '422': {$ref: '#/components/responses/Problem'}
+    post:
+      summary: Preparar una orden. No la autoriza
+      security: [{session: []}, {apiToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrderInput'}
+      responses:
+        '201':
+          description: Orden preparada; repetir la petición devuelve la misma
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /orders/{id}:
+    get:
+      summary: Consultar una orden con su historial
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        '404': {$ref: '#/components/responses/Problem'}
+  /orders/{id}/terms:
+    post:
+      summary: Cambiar los términos; deja sin efecto la aprobación
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TermsInput'}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /orders/{id}/approve:
+    post:
+      summary: Aprobar los términos que mostró la pantalla
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [terms_id, code]
+              properties:
+                terms_id: {type: string, format: uuid}
+                code: {$ref: '#/components/schemas/Code'}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+  /orders/{id}/capture:
+    post:
+      summary: Indicar que la orden aprobada ya se capturó en la institución
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [terms_id]
+              properties:
+                terms_id: {type: string, format: uuid, description: La versión que mostró la pantalla}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /orders/{id}/close:
+    post:
+      summary: Cerrar una orden sin ejecutar o con ejecución parcial; libera lo apartado
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [outcome]
+              properties:
+                outcome: {type: string, enum: [cancelled, rejected, expired]}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+  /orders/{id}/practice-fills:
+    post:
+      summary: Simular una ejecución. Solo en órdenes de práctica
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quantity, price]
+              properties:
+                quantity: {$ref: '#/components/schemas/Decimal'}
+                price: {$ref: '#/components/schemas/Decimal'}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /api-tokens:
+    post:
+      description: Con can_prepare, el token también puede preparar órdenes. Nunca aprobarlas
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                can_prepare: {type: boolean, default: false, description: Permite preparar órdenes, nunca aprobarlas}
+components:
+  requestBodies:
+    CodeOnly:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code: {$ref: '#/components/schemas/Code'}
+  responses:
+    Order:
+      description: Orden con su estado actual
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Order'}
+  schemas:
+    Code: {type: string, pattern: '^[0-9]{6}$'}
+    RequestId: {type: string, minLength: 8, maxLength: 80}
+    Side: {type: string, enum: [BUY, SELL]}
+    OrderMode: {type: string, enum: [real, practice]}
+    OrderStatus:
+      type: string
+      enum: [prepared, approved, captured, partial, filled, cancelled, rejected, expired]
+    ProposalKind: {type: string, enum: [CONTRIBUTION, REBALANCE]}
+    ApiToken:
+      required: [can_prepare]
+      properties:
+        can_prepare: {type: boolean}
+    TransactionInput:
+      properties:
+        order_id: {type: string, format: uuid, description: Solo en BUY y SELL}
+    Transaction:
+      required: [order_id]
+      properties:
+        order_id: {type: [string, 'null'], format: uuid}
+    Draft:
+      required: [deviations]
+      properties:
+        deviations: {type: array, items: {type: string}, description: Diferencias con la orden aprobada. Vacío sin orden}
+    Issue:
+      type: object
+      required: [code, message, blocking]
+      properties:
+        code: {type: string, description: Los códigos están en data-model.md}
+        message: {type: string}
+        blocking: {type: boolean}
+    Limits:
+      type: object
+      required: [max_order_mxn, max_month_mxn, max_price_age_days, listing_ids]
+      properties:
+        max_order_mxn: {$ref: '#/components/schemas/Decimal'}
+        max_month_mxn: {$ref: '#/components/schemas/Decimal'}
+        max_price_age_days: {type: integer, minimum: 0, maximum: 7}
+        listing_ids: {type: array, minItems: 1, uniqueItems: true, items: {type: string, format: uuid}}
+    Fees:
+      type: object
+      required: [account_id, commission_rate, vat_rate]
+      properties:
+        account_id: {type: string, format: uuid}
+        commission_rate: {$ref: '#/components/schemas/Decimal'}
+        vat_rate: {$ref: '#/components/schemas/Decimal'}
+    SaleTaxRate:
+      type: object
+      required: [listing_id, rate, valid_from, source]
+      description: El país lo pone el servidor, según el país fiscal del espacio
+      properties:
+        listing_id: {type: string, format: uuid}
+        country: {type: string, readOnly: true}
+        rate: {$ref: '#/components/schemas/Decimal'}
+        valid_from: {type: string, format: date}
+        source: {type: string, minLength: 1, maxLength: 200}
+    Rules:
+      type: object
+      required: [account_id, currency, tolerance, allow_sells, contribution_amount, contribution_days, targets]
+      properties:
+        account_id: {type: string, format: uuid}
+        currency: {$ref: '#/components/schemas/Currency'}
+        tolerance: {$ref: '#/components/schemas/Decimal'}
+        allow_sells: {type: boolean}
+        contribution_amount: {$ref: '#/components/schemas/NullableDecimal'}
+        contribution_days:
+          {type: array, maxItems: 4, uniqueItems: true, items: {type: integer, minimum: 1, maximum: 28}}
+        targets:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [listing_id, weight]
+            properties:
+              listing_id: {type: string, format: uuid, description: Dónde se opera ese ETF}
+              weight: {$ref: '#/components/schemas/Decimal'}
+    LimitUsage:
+      type: object
+      required: [mode, used_month_mxn, left_month_mxn]
+      properties:
+        mode: {$ref: '#/components/schemas/OrderMode'}
+        used_month_mxn: {$ref: '#/components/schemas/Decimal'}
+        left_month_mxn: {$ref: '#/components/schemas/NullableDecimal'}
+    TradingSettings:
+      type: object
+      required: [paused, real_enabled, practice, limits, usage, fees, rules, sale_tax_rates, contributions_due]
+      properties:
+        paused: {type: boolean}
+        real_enabled: {type: boolean}
+        practice:
+          type: object
+          required: [buy_done, sell_done]
+          properties:
+            buy_done: {type: boolean}
+            sell_done: {type: boolean}
+        limits:
+          oneOf: [{type: 'null'}, {$ref: '#/components/schemas/Limits'}]
+        usage: {type: array, items: {$ref: '#/components/schemas/LimitUsage'}}
+        fees: {type: array, items: {$ref: '#/components/schemas/Fees'}}
+        rules: {type: array, items: {$ref: '#/components/schemas/Rules'}}
+        sale_tax_rates: {type: array, items: {$ref: '#/components/schemas/SaleTaxRate'}}
+        contributions_due:
+          type: array
+          items:
+            type: object
+            required: [account_id, due_date, amount, currency]
+            properties:
+              account_id: {type: string, format: uuid}
+              due_date: {type: string, format: date}
+              amount: {$ref: '#/components/schemas/Decimal'}
+              currency: {$ref: '#/components/schemas/Currency'}
+    TermsInput:
+      type: object
+      additionalProperties: false
+      required: [account_id, listing_id, side, quantity, limit_price]
+      properties:
+        account_id: {type: string, format: uuid}
+        listing_id: {type: string, format: uuid}
+        side: {$ref: '#/components/schemas/Side'}
+        quantity: {$ref: '#/components/schemas/Decimal'}
+        limit_price: {$ref: '#/components/schemas/Decimal'}
+        valid_until: {type: string, format: date, description: 'Si falta, hoy, o el lunes si es fin de semana'}
+    OrderInput:
+      type: object
+      additionalProperties: false
+      required: [request_id, mode, account_id, listing_id, side, quantity, limit_price]
+      properties:
+        request_id: {$ref: '#/components/schemas/RequestId'}
+        mode: {$ref: '#/components/schemas/OrderMode'}
+        account_id: {type: string, format: uuid}
+        listing_id: {type: string, format: uuid}
+        side: {$ref: '#/components/schemas/Side'}
+        quantity: {$ref: '#/components/schemas/Decimal'}
+        limit_price: {$ref: '#/components/schemas/Decimal'}
+        valid_until: {type: string, format: date}
+        rationale: {type: string, maxLength: 500}
+    OrderCost:
+      type: object
+      required: [currency, gross, commission, vat, total, gross_mxn, fx_to_base, fx_date, fx_source]
+      description: En MXN, los tres datos del tipo de cambio son nulos
+      properties:
+        currency: {$ref: '#/components/schemas/Currency'}
+        gross: {$ref: '#/components/schemas/Decimal'}
+        commission: {$ref: '#/components/schemas/Decimal'}
+        vat: {$ref: '#/components/schemas/Decimal'}
+        total: {$ref: '#/components/schemas/Decimal'}
+        gross_mxn: {$ref: '#/components/schemas/Decimal'}
+        fx_to_base: {$ref: '#/components/schemas/NullableDecimal'}
+        fx_date: {type: [string, 'null'], format: date}
+        fx_source: {type: [string, 'null']}
+    SaleEstimate:
+      type: object
+      required: [currency, gain, tax, tax_rate, tax_country, tax_source, tax_valid_from]
+      description: Estimado. Un nulo indica que falta el costo o la tasa
+      properties:
+        currency: {$ref: '#/components/schemas/Currency'}
+        gain: {$ref: '#/components/schemas/NullableDecimal'}
+        tax: {$ref: '#/components/schemas/NullableDecimal'}
+        tax_rate: {$ref: '#/components/schemas/NullableDecimal'}
+        tax_country: {type: [string, 'null']}
+        tax_source: {type: [string, 'null']}
+        tax_valid_from: {type: [string, 'null'], format: date}
+    Order:
+      type: object
+      required: [id, terms_id, mode, status, needs_confirmation, account_id, listing_id, ticker, market, side, quantity,
+        currency, limit_price, valid_until, cost, sale_estimate, reserved_cash, reserved_quantity, available_after, filled_quantity,
+        pending_quantity, transaction_ids, deviations, issues, can_capture, approved_at, prepared_by, prepared_at,
+        proposal_id, proposal_kind, passed_checks, rationale]
+      description: Los importes sin moneda propia están en currency
+      properties:
+        id: {type: string, format: uuid}
+        terms_id: {type: string, format: uuid}
+        mode: {$ref: '#/components/schemas/OrderMode'}
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        needs_confirmation: {type: boolean}
+        account_id: {type: string, format: uuid}
+        listing_id: {type: string, format: uuid}
+        ticker: {type: string}
+        market: {type: string, enum: [SIC, BMV, US]}
+        side: {$ref: '#/components/schemas/Side'}
+        quantity: {$ref: '#/components/schemas/Decimal'}
+        limit_price: {$ref: '#/components/schemas/Decimal'}
+        currency: {$ref: '#/components/schemas/Currency'}
+        valid_until: {type: string, format: date}
+        cost: {$ref: '#/components/schemas/OrderCost'}
+        sale_estimate:
+          oneOf: [{type: 'null'}, {$ref: '#/components/schemas/SaleEstimate'}]
+        reserved_cash: {$ref: '#/components/schemas/Decimal'}
+        reserved_quantity: {$ref: '#/components/schemas/Decimal'}
+        available_after:
+          type: object
+          required: [cash, quantity]
+          description: Lo que quedaría disponible si se ejecuta completa
+          properties:
+            cash: {$ref: '#/components/schemas/Decimal'}
+            quantity: {$ref: '#/components/schemas/Decimal'}
+        filled_quantity: {$ref: '#/components/schemas/Decimal'}
+        pending_quantity: {$ref: '#/components/schemas/Decimal'}
+        transaction_ids: {type: array, items: {type: string, format: uuid}}
+        deviations: {type: array, items: {type: string}}
+        issues: {type: array, items: {$ref: '#/components/schemas/Issue'}}
+        can_capture: {type: boolean}
+        approved_at: {type: [string, 'null'], format: date-time}
+        prepared_by: {type: string, enum: [user, api_token]}
+        prepared_at: {type: string, format: date-time}
+        proposal_id: {type: [string, 'null'], format: uuid}
+        proposal_kind:
+          oneOf: [{type: 'null'}, {$ref: '#/components/schemas/ProposalKind'}]
+        passed_checks:
+          {type: array, items: {type: string}, description: Códigos de data-model.md que la orden cumple ahora}
+        rationale: {type: [string, 'null'], description: Texto no confiable}
+        history:
+          type: array
+          description: Solo al consultar una orden
+          items:
+            type: object
+            required: [kind, at, terms_id]
+            properties:
+              kind: {type: string, enum: [PREPARED, TERMS, APPROVED, CAPTURED, CLOSED]}
+              at: {type: string, format: date-time}
+              terms_id: {type: [string, 'null'], format: uuid}
+    ProposedOrder:
+      type: object
+      required: [listing_id, ticker, market, side, quantity, limit_price, cost, sale_estimate]
+      properties:
+        listing_id: {type: string, format: uuid}
+        ticker: {type: string}
+        market: {type: string, enum: [SIC, BMV, US]}
+        side: {$ref: '#/components/schemas/Side'}
+        quantity: {$ref: '#/components/schemas/Decimal'}
+        limit_price: {$ref: '#/components/schemas/Decimal'}
+        cost: {$ref: '#/components/schemas/OrderCost'}
+        sale_estimate:
+          oneOf: [{type: 'null'}, {$ref: '#/components/schemas/SaleEstimate'}]
+    Proposal:
+      type: object
+      required: [kind, mode, account_id, currency, as_of, amount, prices, fx, allocation, orders, next_buys, leftover, notes]
+      properties:
+        kind: {$ref: '#/components/schemas/ProposalKind'}
+        mode: {$ref: '#/components/schemas/OrderMode'}
+        account_id: {type: string, format: uuid}
+        currency: {$ref: '#/components/schemas/Currency'}
+        as_of: {type: string, format: date}
+        amount: {$ref: '#/components/schemas/NullableDecimal'}
+        prices:
+          type: array
+          items:
+            type: object
+            required: [listing_id, value, currency, date, source]
+            properties:
+              listing_id: {type: string, format: uuid}
+              value: {$ref: '#/components/schemas/Decimal'}
+              currency: {$ref: '#/components/schemas/Currency'}
+              date: {type: string, format: date}
+              source: {type: string}
+        fx:
+          description: MXN por USD usado; nulo si no hizo falta
+          oneOf:
+            - {type: 'null'}
+            - type: object
+              required: [rate, date, source]
+              properties:
+                rate: {$ref: '#/components/schemas/Decimal'}
+                date: {type: string, format: date}
+                source: {type: string}
+        allocation:
+          type: array
+          items:
+            type: object
+            required: [instrument_id, name, value, weight, target, gap]
+            properties:
+              instrument_id: {type: string, format: uuid}
+              name: {type: string}
+              value: {$ref: '#/components/schemas/Decimal'}
+              weight: {$ref: '#/components/schemas/NullableDecimal'}
+              target: {$ref: '#/components/schemas/Decimal'}
+              gap: {$ref: '#/components/schemas/Decimal', description: Positivo es faltante}
+        orders: {type: array, items: {$ref: '#/components/schemas/ProposedOrder'}}
+        next_buys:
+          type: array
+          description: En un rebalanceo, compras previstas cuando liquiden las ventas. No se preparan
+          items: {$ref: '#/components/schemas/ProposedOrder'}
+        leftover: {$ref: '#/components/schemas/Decimal'}
+        notes: {type: array, items: {type: string}, description: Por qué no hay órdenes o qué las redujo}

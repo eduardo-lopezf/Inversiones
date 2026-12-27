@@ -42,6 +42,8 @@ from app.ledger.positions import CashBalance, cash_balances
 from app.ledger.queries import load_entries, present
 from app.ledger.schemas import CorrectionInput, DraftOut, TransactionInput, TransactionOut
 from app.reconciliation.status import mark_for_review
+from app.trading.checks import check_fill
+from app.trading.locks import lock_orders
 
 LIFETIME = timedelta(hours=24)
 CHARGES = {"fee", "vat", "withholding"}
@@ -66,6 +68,8 @@ class Prepared:
     effect: dict[str, Any]
     warnings: list[str]
     duplicates: list[uuid.UUID] = field(default_factory=list)
+    # Diferencias con la orden aprobada
+    deviations: list[str] = field(default_factory=list)
 
     @property
     def additions(self) -> list[Entry]:
@@ -280,15 +284,23 @@ def _prepare(db: Session, account_id: uuid.UUID, payload: dict[str, Any]) -> Pre
         original = corrections.reverse(db, uuid.UUID(correction["original_id"]), correction["reason"])
         reversals.append(original.stored(uuid.uuid4(), NEXT))
     corrections.check_start(data, original)
-    captures = []
+    captures, deviations = [], []
     if data:
+        if original and data.type in ("BUY", "SELL") and data.order_id is None:
+            # Corregir una ejecución no la separa de su orden
+            data = data.model_copy(update={"order_id": original.order_id})
+        entry = capture(db, data)
+        if entry.order_id:
+            deviations = check_fill(db, entry.order_id, entry, original and original.reverses_id)
         captures.append(
             Capture(
-                capture(db, data).stored(uuid.uuid4(), NEXT + 1), original and original.reverses_id,
+                entry.stored(uuid.uuid4(), NEXT + 1), original and original.reverses_id,
                 tuple(data.evidence_ids or ()),
             )
         )
-    return prepare(db, account_id, reversals, captures)
+    prepared = prepare(db, account_id, reversals, captures)
+    prepared.deviations = deviations
+    return prepared
 
 
 def store(
@@ -297,7 +309,8 @@ def store(
 ) -> DraftOut:
     draft = TransactionDraft(
         id=uuid.uuid4(), workspace_id=ctx.workspace_id, account_id=account_id, payload=payload,
-        effect=prepared.effect, warnings=prepared.warnings, possible_duplicates=prepared.duplicates,
+        effect=prepared.effect, warnings=prepared.warnings, deviations=prepared.deviations,
+        possible_duplicates=prepared.duplicates,
         status="pending", expires_at=datetime.now(UTC) + LIFETIME, contract_id=contract_id,
     )
     db.add(draft)
@@ -354,6 +367,7 @@ def _insert(db: Session, ctx: Context, entry: Entry, replaces_id: uuid.UUID | No
             fx_to_base=entry.fx_to_base, fx_date=entry.fx_date, fx_source=entry.fx_source,
             split_from=entry.split_from, split_to=entry.split_to, reverses_id=entry.reverses_id,
             replaces_id=replaces_id, contract_id=entry.contract_id, scheduled_date=entry.scheduled_date,
+            order_id=entry.order_id,
             source="manual", note=entry.note, recorded_by=ctx.user_id,
             legs=[
                 TransactionLeg(
@@ -391,6 +405,8 @@ def commit(ctx: Context, db: Session, account_id: uuid.UUID, prepared: Prepared,
 
 def confirm(ctx: Context, draft_id: uuid.UUID, accept_duplicates: bool) -> TransactionOut:
     with ctx.tx() as db:
+        # Una ejecución, o su corrección, cambia lo que las órdenes apartan y consumen
+        lock_orders(db, ctx.workspace_id)
         draft = pending(db, draft_id, "transaction")
         if draft.status == "pending":
             prepared = _prepare(db, draft.account_id, draft.payload)
@@ -399,6 +415,8 @@ def confirm(ctx: Context, draft_id: uuid.UUID, accept_duplicates: bool) -> Trans
             draft.status, draft.transaction_id = "confirmed", result_id
             action = "transaction.correct" if draft.payload["correction"] else "transaction.confirm"
             audit.record(db, ctx, action, result_id)
+            for order_id in {e.order_id for e in prepared.additions if e.order_id}:
+                audit.record(db, ctx, "order.fill", order_id)
             db.flush()
             db.expire_all()
         query = (

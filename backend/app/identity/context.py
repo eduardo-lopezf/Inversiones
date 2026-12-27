@@ -14,7 +14,7 @@ class Context:
     user_id: uuid.UUID
     workspace_id: uuid.UUID
     session_id: uuid.UUID | None = None
-    # Presente cuando entra un token de solo lectura en lugar de una persona
+    # Presente cuando entra un token en lugar de una persona
     token_id: uuid.UUID | None = None
 
     def tx(self) -> AbstractContextManager[Session]:
